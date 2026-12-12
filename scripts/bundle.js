@@ -1394,11 +1394,12 @@ function applyEdits(source, edits) {
  * @param {(file: string) => string} options.relative
  *        the module's path relative to the output root (POSIX)
  * @param {string} [options.bundleName]   file name of the bundle in the output root
+ * @param {boolean} [options.mangle]     shorten module constants with literal initializers
  * @param {boolean} [options.renameAll]   rename every top-level binding (testing)
  * @returns {Promise<{files: {name: string, code: string, modules: string[], chunk: boolean}[],
  *   modules: string[], warnings: string[], renamed: number}>}
  */
-export async function bundleModules({ entries, load, resolve, relative, bundleName = 'bundle.js', renameAll = false }) {
+export async function bundleModules({ entries, load, resolve, relative, bundleName = 'bundle.js', renameAll = false, mangle = false }) {
   const modules = new Map();
   const warnings = [];
 
@@ -1655,6 +1656,16 @@ export async function bundleModules({ entries, load, resolve, relative, bundleNa
   };
   const claimSynthetic = (base) => (available(base) && !allNames.has(base) ? claim(base) : fresh(base));
 
+  // Never generate an identifier present in any scope (including free reads).
+  // Limit this option to literal constants, which cannot infer a function name.
+  let shortIndex = 0;
+  const shortName = () => {
+    while (true) {
+      const name = '$' + (shortIndex++).toString(36);
+      if (!allNames.has(name) && available(name)) return claim(name);
+    }
+  };
+
   const finals = new Map();   // key(file, local) or key(file, '*ns*') -> name
   const owners = new Map();   // final name -> output file
   const key = (file, local) => `${file}\u0001${local}`;
@@ -1666,13 +1677,33 @@ export async function bundleModules({ entries, load, resolve, relative, bundleNa
     const record = modules.get(file);
     for (const [name, binding] of record.moduleScope.vars) {
       if (binding.kind === 'import') continue;
-      finals.set(key(file, name), claim(name, renameAll));
+      const shorten = mangle && name.length > 4 && binding.kind === 'const'
+        && record.namedEvaluations.some(({ id, value }) => id === binding.node && value.type === 'Literal');
+      finals.set(key(file, name), shorten ? shortName() : claim(name, renameAll));
     }
     if (record.syntheticDefault) finals.set(key(file, '*default*'), claimSynthetic(`${identifierBase(record.rel)}_default`));
   }
   for (const file of namespaceFiles) finals.set(key(file, '*ns*'), claimSynthetic(`${identifierBase(modules.get(file).rel)}_namespace`));
 
   const resolutionKey = (resolution) => (resolution.namespace ? key(resolution.namespace, '*ns*') : key(resolution.file, resolution.local));
+
+  // Preserve entry and namespace exports (including re-exports), and every
+  // referenced binding. Only remove standalone declarations known to be pure.
+  const used = new Set();
+  for (const file of [...entries, ...namespaceFiles]) {
+    for (const name of exportedNames(file)) {
+      const target = resolveExport(file, name);
+      if (target && target !== AMBIGUOUS) used.add(resolutionKey(target));
+    }
+  }
+  for (const file of allOrder) {
+    const record = modules.get(file);
+    for (const { node, binding } of record.refs) {
+      if (binding?.scope !== record.moduleScope || binding.node === node || binding.node.id === node) continue;
+      used.add(binding.kind === 'import'
+        ? resolutionKey(resolveImportBinding(record, node.name)) : key(file, node.name));
+    }
+  }
 
   // A rewritten import reference must not be captured by a local of the same
   // name between it and the module scope; rename the target if it would be.
@@ -1724,7 +1755,12 @@ export async function bundleModules({ entries, load, resolve, relative, bundleNa
 
   const generateModule = (output, record, prelude) => {
     const edits = [];
-    const add = (start, end, text) => edits.push({ start, end, text });
+    const removed = [];
+    // The next declaration may insert a rename exactly at the previous end.
+    const isRemoved = (start) => removed.some((range) => start >= range.start && start < range.end);
+    const add = (start, end, text) => {
+      if (!isRemoved(start)) edits.push({ start, end, text });
+    };
     const skip = new Set();
     const finalOf = (name) => finals.get(key(record.file, name));
     if (record.source.startsWith('#!')) add(0, record.source.search(/[\n\r\u2028\u2029]|$/), '');
@@ -1754,6 +1790,16 @@ export async function bundleModules({ entries, load, resolve, relative, bundleNa
           break;
         case 'ExportNamedDeclaration':
           if (statement.declaration) {
+            const decl = statement.declaration;
+            const item = decl.kind === 'const' && decl.declarations.length === 1 ? decl.declarations[0] : null;
+            const id = decl.type === 'FunctionDeclaration' ? decl.id
+              : item && ['Literal', 'FunctionExpression', 'ArrowFunctionExpression'].includes(item.init?.type)
+                ? item.id : null;
+            if (id?.type === 'Identifier' && !used.has(key(record.file, id.name))) {
+              add(statement.start, statement.end, ';');
+              removed.push(statement);
+              break;
+            }
             add(statement.start, statement.declaration.start, '');
             declaration(statement.declaration);
           } else {
@@ -1796,7 +1842,7 @@ export async function bundleModules({ entries, load, resolve, relative, bundleNa
     };
     const renamedRefs = new Map();
     for (const ref of record.refs) {
-      if (skip.has(ref.node)) continue;
+      if (skip.has(ref.node) || isRemoved(ref.node.start)) continue;
       const name = referenceName(ref);
       if (name === null || name === ref.node.name) continue;
       renamedRefs.set(ref.node, name);

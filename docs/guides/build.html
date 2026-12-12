@@ -64,7 +64,7 @@ node scripts/build.js --entry Examples/HelloWorld/index.html --out-dir dist/hell
 node scripts/build.js
 </code></pre></div>
 
-<div class="table-wrap"><table><thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead><tbody><tr><td><code>--entry &lt;file&gt;</code></td><td>Build one application from its HTML entry. The builder follows static HTML, JavaScript and CSS references, routes named framework imports to their defining modules, and drops unreachable modules.</td></tr><tr><td><code>--out-dir &lt;dir&gt;</code></td><td>Output directory (default <code>dist</code>). Inside the repository it must be <code>dist</code> or a directory in it.</td></tr><tr><td><code>--configuration release</code></td><td>The production configuration (the only one).</td></tr><tr><td><code>--no-minify</code></td><td>Keep the output readable.</td></tr><tr><td><code>--hash</code></td><td>Name every emitted file <code>name.&lt;hash&gt;.ext</code>, rewrite the references, and write <code>manifest.json</code> mapping source paths to hashed ones. A file’s hash covers everything it reaches.</td></tr><tr><td><code>--bundle</code></td><td>Scope-hoist the page’s module scripts and their static imports into one ES module, <code>bundle.js</code> (<code>bundle.&lt;hash&gt;.js</code> with <code>--hash</code>), and point <code>index.html</code> at it. Modules reached only through <code>import('…')</code> become <code>chunk-*.js</code> files.</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead><tbody><tr><td><code>--entry &lt;file&gt;</code></td><td>Build one application from its HTML entry. The builder follows static HTML, JavaScript and CSS references, routes named framework imports to their defining modules, and drops unreachable modules.</td></tr><tr><td><code>--out-dir &lt;dir&gt;</code></td><td>Output directory (default <code>dist</code>). Inside the repository it must be <code>dist</code> or a directory in it.</td></tr><tr><td><code>--configuration release</code></td><td>The production configuration (the only one).</td></tr><tr><td><code>--no-minify</code></td><td>Keep the output readable.</td></tr><tr><td><code>--hash</code></td><td>Name every emitted file <code>name.&lt;hash&gt;.ext</code>, rewrite the references, and write <code>manifest.json</code> mapping source paths to hashed ones. A file’s hash covers everything it reaches.</td></tr><tr><td><code>--mangle</code></td><td>Shorten long module-level constants initialized with literals. Requires a minified <code>--bundle</code> build.</td></tr><tr><td><code>--incremental</code></td><td>Build an application in an empty directory or update the same entry. The builder compares the final bytes, preserves unchanged files and reports added, changed and removed outputs. It still processes all inputs.</td></tr><tr><td><code>--bundle</code></td><td>Scope-hoist the page’s module scripts and their static imports into one ES module, <code>bundle.js</code> (<code>bundle.&lt;hash&gt;.js</code> with <code>--hash</code>), and point <code>index.html</code> at it. Modules reached only through <code>import('…')</code> become <code>chunk-*.js</code> files.</td></tr></tbody></table></div>
 
 
 <h2>What the release contains</h2>
@@ -77,11 +77,12 @@ node scripts/build.js
 </ul>
 
 <h2>How --bundle works</h2>
-<p>The bundler parses each module, resolves its scopes, and concatenates the modules in ES module evaluation order. A
+<p>The bundler parses each module, resolves its scopes, and concatenates the modules in ES module evaluation order. By default, a
 top-level name is renamed only where it would collide, and only the references that resolve to it change, so live
 bindings, hoisting, temporal dead zones, cycles, namespace imports (frozen objects with getters) and class and function
 names behave as they do between modules. <code>import.meta.url</code> keeps pointing at each module’s original location.
 The output is byte-for-byte deterministic.</p>
+<p>The bundler drops unused named function declarations and single exported constants initialized with literals or functions. It preserves entry and namespace exports, classes, and initializers that may have side effects.</p>
 <div class="note warning">Top-level <code>await</code> and <code>eval</code> are rejected. Stack traces, and the development
 warnings that read them, point into the bundle. A dynamic chunk’s dependencies run before its own modules rather than
 interleaved with them.</div>

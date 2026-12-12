@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -146,6 +146,11 @@ export const arrow = () => 'counter arrow';
 `,
   'util.js': `const name = 'util';
 export function label() { return name; }
+export function unusedHelper() { return 'unused-function-marker'; }
+export const unusedLiteral = 'unused-value-marker';
+export const initialized = globalThis.__fixtureEffect = 'effect-kept';
+const internalLongVariableName = 'value';
+export const readValue = () => internalLongVariableName;
 export function helper() { return 'util helper'; }
 export const arrow = () => 'util arrow';
 export default function () { return 'anonymous default'; }
@@ -157,8 +162,11 @@ export const { p, q: r } = { p: 'shapes p', q: 'shapes q' };
   'widget-a.js': `export class Widget { static self = Widget; static make() { return new Widget(); } }
 export function helper() { return 'widget helper'; }
 `,
+  // An adjacent pruned export must leave the insertion that renames the next class.
   'widget-b.js': `import { Widget as Other } from './widget-a.js';
-export class Widget { get kind() { return 'b'; } static other() { return Other.name + (Other === Widget ? ' same' : ' other'); } }
+export const unused = 123;class Widget { get kind() { return 'b'; } static other() { return Other.name + (Other === Widget ? ' same' : ' other'); } }
+export { Widget };
+export const arrow = () => 'unused-function-marker'
 export default () => 'default arrow';
 `,
   'reexport.js': `export * from './counter.js';
@@ -205,7 +213,7 @@ import * as counterNamespace from './counter.js';
 import Shape, { Square, p, r } from './shapes.js';
 import { Widget as WidgetA, helper } from './widget-a.js';
 import defaultArrow, { Widget as WidgetB } from './widget-b.js';
-import { helper as utilHelper, arrow as utilArrow } from './util.js';
+import { helper as utilHelper, arrow as utilArrow, readValue } from './util.js';
 import { arrow as counterArrow } from './counter.js';
 import { fromA } from './cycle-a.js';
 import * as shadow from './shadow.js';
@@ -224,6 +232,7 @@ export async function run() {
   const lazyAgain = await import('./lazy.js');
   return {
     log: [...log],
+    sideEffect: [globalThis.__fixtureEffect, readValue(), readValue.name],
     live: [before, after, counterNamespace.count],
     namespace: [Object.keys(counterNamespace), rejects(() => { counterNamespace.count = 5; }), rejects(() => { counterNamespace.extra = 1; }), counterNamespace[Symbol.toStringTag], Object.keys(shapes), shapes.default === Shape, counterNamespace.count],
     collisions: [name, counterName(), utilLabel(), label, p, r, p$1, counterP()],
@@ -309,11 +318,14 @@ async function testBundle(tempRoot, fixtureRoot) {
   assert.deepEqual(parsed.result.live, [0, 1, 1], 'fixture sanity: live binding');
   assert.equal(parsed.result.log[2], 'cycle-b reads a: ReferenceError', 'fixture sanity: cycle TDZ');
   const entry = path.relative(root, path.join(app, 'index.html'));
-  for (const extra of [[], ['--no-minify'], ['--hash']]) {
+  for (const extra of [[], ['--no-minify'], ['--hash'], ['--mangle', '--hash']]) {
     const out = path.join(tempRoot, `bundle-app${extra.join('')}`);
     run(['--entry', entry, '--out-dir', out, '--bundle', ...extra], `fixture bundle build ${extra.join(' ')}`);
     await writeFile(path.join(out, 'package.json'), '{ "type": "module" }\n');
     const report = JSON.parse(await readFile(path.join(out, 'build-report.json'), 'utf8'));
+    const code = await readFile(path.join(out, report.bundle.file), 'utf8');
+    assert.doesNotMatch(code, /unused-(function|value)-marker/);
+    if (extra.includes('--mangle')) assert.doesNotMatch(code, /internalLongVariableName/);
     assert.equal(report.bundle.chunks.length, 1, 'expected one dynamic chunk');
     const prefix = path.relative(root, app).split(path.sep).join('/');
     assert.deepEqual(report.bundle.chunks[0].modules, [`${prefix}/lazy-dep.js`, `${prefix}/lazy.js`]);
@@ -436,6 +448,8 @@ async function main() {
     assert.ok(Array.isArray(removed) && removed.length > 0, 'build report lacks removed files');
     assert.ok(Number.isFinite(raw) && raw >= 0, 'build report lacks raw total');
     assert.ok(Number.isFinite(gzip) && gzip >= 0, 'build report lacks gzip total');
+    const unused = removed.filter((file) => !file.startsWith('src/'));
+    console.log('Unused HelloWorld assets:', unused.join(', ') || 'none');
     await checkSyntax(appOut);
 
     // Netflix's multiline import contains comments with semicolons. It guards
@@ -507,6 +521,26 @@ async function main() {
     const fixtureHTML = await readFile(path.join(hashFixtureOut, 'index.html'), 'utf8');
     assert.ok(fixtureHTML.includes(`rel="modulepreload" href="./${hashedOf('dep.js')}"`), 'no modulepreload when src comes before type');
     assert.ok(fixtureHTML.includes(`rel="modulepreload" href="./${hashedOf('rootdep.js')}"`), 'no modulepreload for a root-relative import');
+
+    // A no-change rebuild preserves all outputs, even the report and HTML.
+    const rebuild = ['--entry', path.relative(root, path.join(hashFixture, 'index.html')),
+      '--out-dir', hashFixtureOut, '--hash', '--incremental'];
+    const stamp = new Date('2001-01-01T00:00:00Z');
+    const existing = await filesUnder(hashFixtureOut);
+    for (const file of existing) await utimes(file, stamp, stamp);
+    run(rebuild, 'unchanged incremental build');
+    for (const file of existing) assert.equal((await stat(file)).mtimeMs, +stamp, file);
+    await writeFile(path.join(hashFixture, 'data.json'), '{"ok":false}\n');
+    run(rebuild, 'incremental change');
+    const updated = JSON.parse(await readFile(path.join(hashFixtureOut, 'manifest.json'), 'utf8'));
+    for (const name of ['data.json', 'main.js']) {
+      const next = updated[prefix + '/' + name];
+      assert.notEqual(next, hashedOf(name));
+      assert.ok(await exists(path.join(hashFixtureOut, next)));
+      assert.ok(!await exists(path.join(hashFixtureOut, hashedOf(name))));
+    }
+    assert.equal((await stat(path.join(hashFixtureOut, hashedOf('style.css')))).mtimeMs, +stamp);
+    assert.ok((await readFile(path.join(hashFixtureOut, 'index.html'), 'utf8')).includes(updated[prefix + '/main.js']));
 
     await testBundle(tempRoot, fixtureRoot);
 

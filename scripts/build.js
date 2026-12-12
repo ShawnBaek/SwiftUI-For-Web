@@ -3,7 +3,8 @@ import { minifyJavaScript } from './minify.js';
 import { bundleModules } from './bundle.js';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { mkdir, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, lstat, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = process.cwd();
@@ -35,8 +36,12 @@ function parseArguments(argv) {
       options.configuration = requireValue(argv, ++index, argument);
     } else if (argument === '--no-minify') {
       options.minify = false;
+    } else if (argument === '--incremental') {
+      options.incremental = true;
     } else if (argument === '--hash') {
       options.hash = true;
+    } else if (argument === '--mangle') {
+      options.mangle = true;
     } else if (argument === '--bundle') {
       options.bundle = true;
     } else if (argument === '--help' || argument === '-h') {
@@ -51,6 +56,8 @@ function parseArguments(argv) {
     throw new Error('Only --configuration release is currently supported');
   }
 
+  if (options.mangle && (!options.bundle || !options.minify)) throw new Error('--mangle requires --bundle and minification');
+  if (options.incremental && !options.entry) throw new Error('--incremental requires --entry');
   if (options.bundle && !options.entry) {
     throw new Error('--bundle requires --entry');
   }
@@ -76,13 +83,15 @@ function printHelp() {
 
 Usage:
   node scripts/build.js
-  node scripts/build.js --entry <index.html> [--out-dir <directory>] [--bundle] [--hash]
+  node scripts/build.js --entry <index.html> [--out-dir <directory>] [--bundle] [--mangle] [--hash] [--incremental]
 
 Options:
   --entry <file>            Build one application from its HTML entry
   --out-dir <directory>     Output directory (default: dist)
   --configuration release  Production configuration
   --no-minify               Keep files unminified (still tree-shaken)
+  --mangle                  Shorten literal constants in a minified bundle
+  --incremental             Preserve unchanged application outputs and report changes
   --hash                    Content-hash file names (application builds)
                             and write manifest.json
   --bundle                  Scope-hoist the page's module scripts and their
@@ -715,6 +724,7 @@ async function buildApplication(entry, outDir, options = {}) {
       },
       relative: (id) => projectRelative(idFile(id)) + (id.split('\0')[1] || ''),
       bundleName: 'bundle.js',
+      mangle: options.mangle,
     });
     for (const warning of result.warnings) console.warn(`warning: ${warning}`);
     for (const file of result.files) {
@@ -829,6 +839,7 @@ async function buildApplication(entry, outDir, options = {}) {
 
   const report = {
     mode: 'application',
+    hashed: Boolean(nameMap),
     configuration: 'release',
     entry: projectRelative(entry),
     retainedFiles,
@@ -1033,10 +1044,64 @@ function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+// Hashing and preload insertion rewrite intermediate files. Compare only the
+// final bytes so an unchanged build never touches the published output.
+async function buildIncrementally(options) {
+  const { entry, outDir } = options;
+  const staging = await mkdtemp(path.join(tmpdir(), 'swiftui-output-'));
+  try {
+    await buildApplication(entry, staging, options);
+    await mkdir(outDir, { recursive: true });
+    const previous = new Map();
+    async function collect(directory) {
+      if ((await lstat(directory)).isSymbolicLink()) throw new Error('Unexpected symlink: ' + directory);
+      for (const item of await readdir(directory, { withFileTypes: true })) {
+        const file = path.join(directory, item.name);
+        if (item.isDirectory()) await collect(file);
+        else if (item.isFile()) previous.set(path.relative(outDir, file), file);
+        else throw new Error('Unexpected output file: ' + file);
+      }
+    }
+    await collect(outDir);
+    const reportFile = previous.get('build-report.json');
+    const report = reportFile && JSON.parse(await readFile(reportFile, 'utf8'));
+    if (previous.size && (report?.mode !== 'application' || report.entry !== projectRelative(entry))) {
+      throw new Error('--incremental requires an empty directory or a previous build of this entry');
+    }
+    const owned = new Set(report?.outputFiles.map(({ file }) => path.normalize(file)));
+    if (report?.hashed) owned.add('manifest.json');
+    let unchanged = 0;
+    for (const file of await walk(staging)) {
+      const name = path.relative(staging, file);
+      const destination = path.join(outDir, name);
+      const data = await readFile(file);
+      const existing = previous.delete(name);
+      if (existing && data.equals(await readFile(destination))) {
+        unchanged++;
+        continue;
+      }
+      await mkdir(path.dirname(destination), { recursive: true });
+      if (existing) await rm(destination);
+      await writeFile(destination, data, { flag: 'wx' });
+      console.log((existing ? 'Changed: ' : 'Added: ') + name);
+    }
+    for (const [name, file] of previous) {
+      if (!owned.has(name)) continue;
+      await rm(file);
+      console.log('Removed: ' + name);
+    }
+    console.log('Unchanged outputs: ' + unchanged);
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   minifyEnabled = options.minify;
-  if (options.entry) {
+  if (options.incremental) {
+    await buildIncrementally(options);
+  } else if (options.entry) {
     await buildApplication(options.entry, options.outDir, options);
   } else {
     await buildLibrary(options.outDir);
