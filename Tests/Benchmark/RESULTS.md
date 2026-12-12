@@ -2,105 +2,184 @@
 
 ## JS Framework Benchmark
 
-We ran the [upstream driver at `c821254`](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
-locally on December 12, 2026. Both implementations passed the upstream
-`isKeyed` checks for table structure and row identity. The project has not
-submitted this adapter for the [public results](https://krausest.github.io/js-framework-benchmark/).
+On December 12, 2026 we ran all 15 metrics in the [upstream runner](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
+on one machine. The [submission in PR #2187](https://github.com/krausest/js-framework-benchmark/pull/2187)
+adds the [SwiftUI for Web adapter](https://github.com/ShawnBaek/js-framework-benchmark/tree/b9096e34b8e27086b877139721047b688ac24cf9/frameworks/keyed/swiftui-for-web)
+to that revision. These are local results. The maintainers publish the
+[full framework comparison](https://krausest.github.io/js-framework-benchmark/) separately.
 
-[SwiftUI-For-Web](js-framework-benchmark/main.js) uses `State`, `ForEach` and the
-same keyed renderer as the library. Custom renderers supply the required
-`tbody`, `tr` and cells. The comparator is the upstream
-[keyed Svelte app](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b/frameworks/keyed/svelte)
-built with its lockfile.
-
-The driver measures time from the click event through rendering in Chrome.
-It logged some delays over 5 ms between mouse down and click. Those delays
-precede the timing window. This metric does not measure field INP.
-The [three-cell list test](#keyed-list-updates-2026-12-12) uses different markup,
-a different Svelte version and a shorter timing window.
+All five implementations passed `isKeyed` for creation, removal and swapping.
+The submitted adapter uses [SwiftUI for Web 3.1.0 at `f40241d`](https://github.com/ShawnBaek/SwiftUI-For-Web/tree/f40241d8b10131aefc8f4236408f4dc4f9124b9c).
+It stores rows and labels in `State` and delegates row events. Custom renderers
+supply the required table elements. `ForEach` handles row identity and cleanup.
+The other four apps are the upstream keyed implementations of Svelte 5.42.1,
+React Hooks 19.2.0, Vue 3.5.39 and Vanilla JS.
 
 ### Keyed table timings
 
-Median total duration in milliseconds. Lower is faster. Each operation has
-15 samples per framework, except selection with 25. CPU slowdown follows the
-[driver configuration](https://github.com/krausest/js-framework-benchmark/blob/c821254606a2450de0d90f5c95042ab4ab862e0b/webdriver-ts/src/benchmarksCommon.ts).
-Compare the two times within each row. The results retain all samples, even a
-104.8 ms SwiftUI-For-Web sample for creating 1,000 rows.
+Median total time from click through rendering, in milliseconds. Each cell
+includes 15 runs, except row selection with 25. Lower is faster. Compare
+within a row because the [CPU slowdown](https://github.com/krausest/js-framework-benchmark/blob/c821254606a2450de0d90f5c95042ab4ab862e0b/webdriver-ts/src/benchmarksCommon.ts)
+varies. The update touches 100 of 1,000 rows. Append starts with 1,000 rows.
 
-| Operation | CPU slowdown | SwiftUI-For-Web | Svelte 5.42.1 |
-|---|---:|---:|---:|
-| 01 · Create 1,000 rows | 1× | 42.9 | 38.3 |
-| 02 · Replace 1,000 rows | 1× | 50.0 | 43.9 |
-| 03 · Update every tenth row of 1,000 | 4× | 35.7 | 33.2 |
-| 04 · Select a row | 4× | 14.9 | 16.1 |
-| 05 · Swap rows 2 and 999 | 4× | 39.5 | 38.9 |
-| 06 · Remove one row | 2× | 24.8 | 23.2 |
-| 07 · Create 10,000 rows | 1× | 429.6 | 431.2 |
-| 08 · Append 1,000 to 1,000 rows | 1× | 47.2 | 41.0 |
-| 09 · Clear 1,000 rows | 4× | 31.0 | 21.3 |
+| Operation (ms) | CPU slowdown | SwiftUI for Web | Svelte | React Hooks | Vue | Vanilla JS |
+|---|---:|---:|---:|---:|---:|---:|
+| Create 1,000 rows | 1× | 39.0 | 35.4 | 41.4 | 38.5 | 31.5 |
+| Replace all 1,000 rows | 1× | 45.6 | 40.2 | 48.4 | 42.0 | 35.0 |
+| Update every tenth row | 4× | 26.7 | 29.5 | 32.8 | 36.9 | 21.5 |
+| Select a row | 4× | 11.8 | 14.4 | 15.1 | 11.7 | 9.2 |
+| Swap rows 2 and 999 | 4× | 35.5 | 35.2 | 180.5 | 38.5 | 32.4 |
+| Remove one row | 2× | 23.2 | 21.8 | 26.4 | 23.5 | 20.3 |
+| Create 10,000 rows | 1× | 443.0 | 396.7 | 567.3 | 438.7 | 371.2 |
+| Append 1,000 rows | 1× | 44.6 | 38.7 | 46.6 | 41.6 | 36.9 |
+| Clear 1,000 rows | 4× | 30.4 | 19.7 | 28.0 | 23.0 | 15.7 |
 
-Clearing the table showed the largest relative gap. SwiftUI-For-Web took
-46% longer, with median script time of 26.6 ms versus 16.5 ms. Creating
-10,000 rows took nearly the same total time, despite longer script time
-(83.2 vs 46.1 ms) and shorter paint time (333.6 vs 369.8 ms). Each metric
-has its own median. Small differences such as the 1.6 ms gap on 10,000 rows
-fall within the observed variation.
+SwiftUI for Web updated every tenth row in 26.7 ms and selected a row in
+11.8 ms. Svelte took 29.5 and 14.4 ms respectively. Creating 10,000 rows
+took 443.0 ms with SwiftUI for Web and 396.7 ms with Svelte.
+
+For 10,000 rows, the median script time was 88.9 ms for SwiftUI for Web and
+41.9 ms for Svelte. Median paint times were close at 340.8 and 342.0 ms.
+Profiling row creation in JavaScript is a useful next step. The traces alone
+do not isolate the cost of any specific function.
+
+Clearing 1,000 rows showed the largest relative timing gap against Svelte.
+SwiftUI for Web took 30.4 ms versus 19.7 ms, about 54% longer. Swapping
+two rows differed by only 0.3 ms. Keep the sample variation in mind when
+comparing small gaps.
+
+The driver logged several delays over 5 ms from mouse down to click, before
+the measurement window. These timings exclude that input delay. The
+[three-cell list test](#keyed-list-updates-2026-12-12) below uses different
+markup and stops at layout, before paint.
 
 ### Memory, transfer size and first paint
 
-The default run collects one sample per metric. Memory uses
-`measureUserAgentSpecificMemory()`. Transfer sizes exclude shared CSS and
-HTTP headers. First paint is for the initial page with an empty table.
+| Metric | SwiftUI for Web | Svelte | React Hooks | Vue | Vanilla JS |
+|---|---:|---:|---:|---:|---:|
+| Ready memory (MiB) | 0.96 | 0.68 | 1.19 | 0.82 | 0.58 |
+| Memory after 1,000 rows (MiB) | 3.51 | 2.86 | 4.39 | 3.91 | 1.87 |
+| Memory after five create/clear cycles (MiB) | 1.74 | 0.85 | 1.97 | 1.20 | 0.66 |
+| Uncompressed transfer (KiB) | 135.7 | 26.6 | 190.3 | 64.3 | 11.3 |
+| Brotli transfer (KiB) | 30.6 | 9.7 | 51.4 | 23.3 | 2.5 |
+| First paint (ms) | 83.9 | 105.0 | 410.0 | 175.4 | 99.9 |
 
-| Metric | SwiftUI-For-Web | Svelte 5.42.1 |
-|---|---:|---:|
-| 21 · Page ready (MiB) | 0.96 | 0.67 |
-| 22 · After creating 1,000 rows (MiB) | 3.50 | 2.87 |
-| 25 · After five create/clear cycles (MiB) | 1.66 | 0.86 |
-| 41 · Uncompressed (KiB) | 133.2 | 26.6 |
-| 42 · Brotli (KiB) | 29.8 | 9.7 |
-| 43 · First paint (ms) | 187.2 | 80.1 |
+Each cell comes from **one sample** under the runner defaults. Memory uses
+`measureUserAgentSpecificMemory()`. Transfer sizes cover the benchmark app and
+its runtime, excluding the shared `/css` directory and HTTP headers. First paint
+measures the initial empty table. Expect variation on repeat runs, especially
+for first paint.
 
 ### Reproduce the upstream run
 
 We used an Apple M1 Pro, macOS 27.2.1, Node.js 26.0.0 and headless Chrome
-159.0.8154.58 at 1280 × 800. The default Puppeteer driver ran Svelte first
-for each operation. See the [recorded samples](js-framework-benchmark/samples.json).
+159.0.8154.58 at 1280 × 800. For each operation the Puppeteer driver ran React
+Hooks, Svelte, SwiftUI for Web, Vanilla JS and Vue in that order. Documentation
+and design work continued on the same machine. A single run in a fixed order
+cannot resolve small performance differences reliably.
 
-From the repository root, use a fresh directory under `test-results/` for the
-optional tools. The [setup script](js-framework-benchmark/prepare.js) builds
-into `dist/jfb` and installs the fixture in the extracted benchmark directory.
-It refuses to overwrite an existing implementation. To repeat the measurements
-with the same build, restart the server and run the two checks below.
+The [recorded samples](js-framework-benchmark/five-way-samples.json) retain
+total, script and paint durations. Their medians are calculated independently.
+The [earlier two-way run](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/Tests/Benchmark/RESULTS.md#js-framework-benchmark)
+used a [local adapter](js-framework-benchmark/prepare.js) and has its own
+[samples](js-framework-benchmark/samples.json).
+
+The benchmark tools are optional. Run the following from the framework root
+in a shell with Node.js, npm, curl, tar and Chrome available. Use a fresh
+directory for each run to avoid mixing old results.
 
 ```sh
-rev=c821254606a2450de0d90f5c95042ab4ab862e0b
-tools=test-results/jfb-c821254
-mkdir -p "$tools"
-curl -fL "https://codeload.github.com/krausest/js-framework-benchmark/tar.gz/$rev" -o "$tools/bench.tar.gz"
-tar -xzf "$tools/bench.tar.gz" -C "$tools" --strip-components 1 \
-  "js-framework-benchmark-$rev/css" "js-framework-benchmark-$rev/server" \
-  "js-framework-benchmark-$rev/webdriver-ts" "js-framework-benchmark-$rev/frameworks/keyed/svelte"
-for dir in server webdriver-ts frameworks/keyed/svelte; do
+rev=b9096e34b8e27086b877139721047b688ac24cf9
+tools=test-results/jfb-$rev
+mkdir -p test-results
+mkdir "$tools" || exit 1
+curl -fL "https://codeload.github.com/ShawnBaek/js-framework-benchmark/tar.gz/$rev" -o "$tools/source.tar.gz"
+tar -xzf "$tools/source.tar.gz" -C "$tools" --strip-components 1
+(cd "$tools" && npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund) || exit 1
+for dir in server webdriver-ts; do
   (cd "$tools/$dir" && npm ci --ignore-scripts --no-audit --no-fund) || exit 1
 done
-(cd "$tools/frameworks/keyed/svelte" && npm run build-prod)
-(cd "$tools/webdriver-ts" && npm run compile)
-node Tests/Benchmark/js-framework-benchmark/prepare.js "$tools"
-(cd "$tools/server" && npm start)
+for app in swiftui-for-web svelte react-hooks vue vanillajs; do
+  (cd "$tools/frameworks/keyed/$app" && npm ci --ignore-scripts --no-audit --no-fund && npm run build-prod) || exit 1
+done
+(cd "$tools/webdriver-ts" && npm run compile) || exit 1
+(cd "$tools" && npm start)
 ```
 
-Leave the server running on localhost port 8080. In another terminal from the
-repository root, run both checks and confirm both names appear in the output.
+Leave the server running on port 8080. In another terminal at the framework
+root, check that all five names appear in the keyed check before timing them.
 
 ```sh
-cd test-results/jfb-c821254/webdriver-ts
-npm run isKeyed -- --headless true keyed/swiftui-for-web keyed/svelte
-npm run bench -- --headless true --framework keyed/swiftui-for-web keyed/svelte
+export JS_FRAMEWORK_BENCHMARK_REVISION=b9096e34b8e27086b877139721047b688ac24cf9
+export JS_FRAMEWORK_BENCHMARK_ROOT="$PWD/test-results/jfb-$JS_FRAMEWORK_BENCHMARK_REVISION"
+(
+  cd "$JS_FRAMEWORK_BENCHMARK_ROOT/webdriver-ts" || exit 1
+  set -- keyed/swiftui-for-web keyed/svelte keyed/react-hooks keyed/vue keyed/vanillajs
+  npm run isKeyed -- --headless true "$@" && npm run bench -- --headless true --framework "$@"
+) || exit 1
+node Tests/Benchmark/js-framework-benchmark/summarize.mjs \
+  "$JS_FRAMEWORK_BENCHMARK_ROOT/webdriver-ts/results" test-results/five-way-samples.json
 ```
 
-The driver writes JSON under `results/` and Chrome traces under `traces/`.
-Stop the server with Ctrl+C when finished.
+The driver writes JSON under `webdriver-ts/results/` and Chrome traces under
+`webdriver-ts/traces/`. The [summary script](js-framework-benchmark/summarize.mjs)
+checks the versions, sample counts and medians, then prints the tables. Stop
+the server with Ctrl+C before running another benchmark.
+
+## Animation comparison
+
+We compared [SwiftUI for Web](motion/swift.mjs) and [Svelte 5.42.1](motion/Motion.svelte)
+in a separate local test on the same Mac and Chrome version at 1024 × 820,
+device scale factor 1, with no CPU slowdown. This test exercises framework
+transitions and reactive updates. [MotionMark](https://browserbench.org/MotionMark/)
+measures browser graphics performance and answers a different question.
+
+- **Fade out.** Clear a keyed list of dots with a one-second linear exit
+  transition. Measure the synchronous clear and flush once, then sample
+  callbacks for 1.25 seconds. Check that every dot animates, that the last
+  dot has intermediate opacity halfway through, and that every dot leaves the
+  DOM. Cleanup is elapsed time until the first callback observing an empty grid.
+- **Opacity wave.** For 1.5 seconds, compute a sine wave and write one opacity
+  per dot on each animation callback. Time the writes and synchronous flush
+  together, excluding the wave calculation, layout and paint. Check the final
+  inline opacity for every dot.
+
+Each case discards a warm-up pair, then alternates which framework goes first
+over six pairs. For each run we compute callbacks per second, the 95th percentile
+callback interval and the median and 95th percentile of synchronous work.
+The table reports the median across runs. The final column pools all six runs.
+`requestAnimationFrame` measures callback cadence. It cannot tell us how many
+frames reached the display. A fade has only one synchronous action per run.
+
+| Animation | Dots | Framework | Callbacks/s | p95 interval (ms) | Work (ms) | p95 work (ms) | Cleanup (ms) | Intervals >25 ms |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| Fade out | 100 | SwiftUI for Web | 60.0 | 16.7 | 3.05 | — | 1016.6 | 0 / 455 |
+| Fade out | 100 | Svelte | 60.0 | 16.8 | 4.25 | — | 1041.5 | 1 / 452 |
+| Fade out | 1000 | SwiftUI for Web | 58.8 | 16.8 | 6.70 | — | 1016.6 | 7 / 438 |
+| Fade out | 1000 | Svelte | 53.6 | 16.8 | 27.05 | — | 1200.0 | 13 / 400 |
+| Opacity wave | 100 | SwiftUI for Web | 60.0 | 16.7 | 0.60 | 1.40 | — | 0 / 543 |
+| Opacity wave | 100 | Svelte | 60.0 | 16.8 | 0.25 | 0.90 | — | 0 / 545 |
+| Opacity wave | 1000 | SwiftUI for Web | 60.0 | 16.8 | 2.25 | 2.90 | — | 0 / 545 |
+| Opacity wave | 1000 | Svelte | 60.0 | 16.7 | 1.40 | 3.75 | — | 0 / 545 |
+| Opacity wave | 2500 | SwiftUI for Web | 59.3 | 16.7 | 5.35 | 6.90 | — | 4 / 538 |
+| Opacity wave | 2500 | Svelte | 60.0 | 16.8 | 3.27 | 4.25 | — | 0 / 542 |
+
+With 1,000 dots fading out, SwiftUI for Web recorded a median of 58.8 callbacks
+per second and Svelte recorded 53.6. For a continuous opacity
+wave, both reached 60 callbacks per second at 1,000 dots. Svelte spent less
+time writing state and flushing updates.
+
+To repeat with the optional tools installed above, run these commands from
+the framework root. Set `BROWSER_BIN` to your Chrome executable outside macOS.
+The [runner](motion/run.mjs) compiles Svelte in memory, loads the framework
+from `dist/src` and replaces [the sample file](motion/samples.json) after a
+complete run. To check the saved results alone, run just the last command.
+
+```sh
+npm run build
+node Tests/Benchmark/motion/run.mjs test-results/jfb-b9096e34b8e27086b877139721047b688ac24cf9
+node Tests/Benchmark/motion/summary.mjs
+```
 
 ## Keyed list updates (2026-12-12)
 
