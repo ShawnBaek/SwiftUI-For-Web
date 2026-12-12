@@ -421,15 +421,12 @@ export function extendViewWithEnvironment(ViewClass) {
 
   /**
    * Inject an environment object for this view and its descendants.
-   * EnvironmentObject(Type) read while this view renders returns it. The
-   * object is also registered app-wide as a fallback for reads outside any
-   * render, as before.
+   * EnvironmentObject(Type) read while this view renders returns it.
    * @param {Object} object - Observable object to inject
    */
   ViewClass.prototype.environmentObject = function (object) {
     if (object && object.constructor) {
       scopeLegacyRender(this).objects.push(object);
-      Environment.setObject(object.constructor, object);
     }
     return this;
   };

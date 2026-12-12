@@ -3322,6 +3322,37 @@ async function runTests() {
         root.remove();
       });
 
+      it('a legacy environmentObject leaves siblings and the application fallback alone', () => {
+        extendViewWithEnvironment(LegacyView);
+        class Settings { constructor(name) { this.name = name; } }
+        const fallback = new Settings('app');
+        const root = document.createElement('div');
+        document.body.appendChild(root);
+        const read = () => ModifierText(() => EnvStore.object(Settings).name);
+        EnvStore.setObject(Settings, fallback);
+        let app;
+        try {
+          app = App(() => VStack(
+            new LegacyGroup(read()).environmentObject(new Settings('local')),
+            read()
+          )).mount(root);
+          const texts = [];
+          const walk = (node) => {
+            if (node._textContent) texts.push(node._textContent);
+            (node.children || []).forEach(walk);
+          };
+          walk(root);
+          expect(texts).toEqual(['local', 'app']);
+          app.unmount();
+          app = null;
+          expect(EnvStore.object(Settings)).toBe(fallback);
+        } finally {
+          app?.unmount();
+          EnvStore.removeObject(Settings);
+          root.remove();
+        }
+      });
+
       it('.environment reaches content inside Show branches and For rows', () => {
         const on = new State(true);
         const items = new State([1, 2]);

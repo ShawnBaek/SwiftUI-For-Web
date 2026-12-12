@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect } from '../TestUtils.js';
+import { DEV_BUILD } from '../../src/Core/Dev.js';
 import { App } from '../../src/App/App.js';
 import { flushSync } from '../../src/Core/Scheduler.js';
 import { flushLifecycleCallbacks } from '../../src/Core/LifecycleObserver.js';
@@ -83,6 +84,48 @@ describe('Hydration (adopt mode, #39)', () => {
     fresh.remove();
     host._app.unmount();
     host.remove();
+  });
+
+  it('keeps the server layout and lets static buttons update one adopted app', async () => {
+    const host = await serverHost('counter');
+    const fixture = fixtures.counter();
+    const buttons = [1, 2].map((value) => {
+      const button = document.createElement('button');
+      button.textContent = String(value);
+      host.before(button);
+      return button;
+    });
+    const controller = new AbortController();
+    const root = host.firstElementChild;
+    const bounds = () => Array.from(root.querySelectorAll('*'), (node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x, y, width, height];
+    });
+    let app;
+    try {
+      const before = bounds();
+      app = App(fixture.view).mount(host, { mode: 'adopt' });
+      expect(host.firstElementChild).toBe(root);
+      expect(bounds()).toEqual(before);
+      for (const button of buttons) {
+        button.addEventListener('click', () => { fixture.count.value = Number(button.textContent); },
+          { signal: controller.signal });
+        button.click();
+        flushSync();
+        expect(root.textContent).toContain('Count: ' + button.textContent);
+        expect(host.firstElementChild).toBe(root);
+      }
+      controller.abort();
+      app.unmount();
+      app = null;
+      buttons[0].click();
+      expect(fixture.count.value).toBe(2);
+    } finally {
+      controller.abort();
+      app?.unmount();
+      buttons.forEach((button) => button.remove());
+      host.remove();
+    }
   });
 
   it('binds handlers and effects to the reused nodes', async () => {
@@ -169,7 +212,7 @@ describe('Hydration (adopt mode, #39)', () => {
 
     const fixture = fixtures.mismatchClient();
     const { result: app, warnings } = captureWarnings(() => App(fixture.view).mount(host, { mode: 'adopt' }));
-    expect(warnings.some((w) => w.includes("mode: 'adopt'") && w.includes('differs'))).toBe(true);
+    expect(warnings.some((w) => w.includes("mode: 'adopt'") && w.includes('differs'))).toBe(DEV_BUILD);
 
     // Matching nodes around the mismatch are still reused.
     expect(host.firstElementChild).toBe(root);
@@ -200,7 +243,7 @@ describe('Hydration (adopt mode, #39)', () => {
     const firstApp = App(first.view).mount(host, { mode: 'adopt' });
     const second = fixtures.counter();
     const { result: secondApp, warnings } = captureWarnings(() => App(second.view).mount(host, { mode: 'adopt' }));
-    expect(warnings.some((w) => w.includes('mounted app'))).toBe(true);
+    expect(warnings.some((w) => w.includes('mounted app'))).toBe(DEV_BUILD);
     expect(warnings.filter((w) => w.includes('differs'))).toEqual([]);
     expect(host.childNodes.length).toBe(1);
 

@@ -26,20 +26,20 @@
 
 | Suite | Command | Needs |
 |---|---|---|
-| Browser unit tests | Serve the repo (`python3 serve.py 8000`) and open `http://localhost:8000/Tests/TestRunner.html` | Any browser |
+| Local server | `swift serve.swift 8000` or `npm run serve` serves the examples. Run `npm run test:serve` for HTTP and concurrency checks. | Swift 6, Node for checks |
 | Import order | `node scripts/check-import-order.js` (part of `npm test`). Imports every module under `src/` first, in a fresh module map, then every entry, so a circular import that reads a binding too early fails. | Node |
-| Cold first load, optional and slow | `node scripts/cold-load.js [--runs 20] [page …]` (also `npm run test:cold-load`). Serves the repo with `serve.py` and loads example pages in headless Chrome with a fresh profile each time, counting loads that render nothing. | Python 3, Node ≥ 20 and an installed Chrome, Chromium or Edge |
-| Browser unit tests, headless | `node scripts/run-browser-tests.js` (also `npm run test:browser`). It serves the repo itself and reads the result from the page. `--if-available` skips when no browser is installed; `BROWSER_BIN` selects one. | Node ≥ 20 and an installed Chrome, Chromium, Edge, or Brave |
+| Cold first load, optional and slow | `node scripts/cold-load.js [--runs 20] [page …]` (also `npm run test:cold-load`). Serves the repo with `serve.swift` and loads example pages in headless Chrome with a fresh profile each time, counting loads that render nothing. | Swift 6, Node ≥ 20 and an installed Chrome, Chromium or Edge |
+| Browser unit tests, headless | `node scripts/run-browser-tests.js` (also `npm run test:browser`). It serves the repo and the dynamic hydration fixtures required by `Tests/TestRunner.html`. `--if-available` skips when no browser is installed; `BROWSER_BIN` selects one. | Node ≥ 20 and an installed Chrome, Chromium, Edge, or Brave |
 | Node unit tests | `node run-tests.js` | Node ≥ 20 |
 | DOM-free `Tests/**` suites | `node scripts/run-node-suites.js` | Node ≥ 20 |
 | Package checks | `node scripts/check-package.js`: every `exports` entry loads, `./core` matches `.`, and `index.d.ts` matches the runtime | Node ≥ 20.6 |
 | Release-build tests | `node scripts/build-tests.js` | Node ≥ 20 |
-| All four Node commands | `npm test` | Node ≥ 20.6 |
-| Everything (Node commands, browser tests, production build, size budget) | `npm run validate` | Node ≥ 20.6 and a Chromium-family browser |
+| All Node checks | `npm test` | Node ≥ 20.6 |
+| Release tests | `npm run build && npm run test:release` runs the Node and browser suites against `dist/src/`. | Node ≥ 20.6 and a Chromium-family browser |
+| Source and release suites, build, size budget | `npm run validate` | Node ≥ 20.6 and a Chromium-family browser |
 | Optional e2e/visual | `Tests/e2e`, `Tests/visual` with Playwright | Optional only |
 
-CI runs all of the above except the optional Playwright specs (#53), with no
-npm dependencies.
+CI runs `npm run validate` and `npm run test:serve`. Cold loads and Playwright are optional.
 
 **Async tests.** In `Tests/**`, a test may return a promise:
 `it('…', async () => { … })`. The harness runs tests one at a time, a rejected
@@ -49,11 +49,9 @@ use `await itAsync(…)` directly inside `runTests`.
 
 ## Current assessment
 
-`Tests/TestRunner.html` runs every `Tests/**/*Tests.js` file, including
-`Tests/Data/SignalTests.js` and the real-document lifecycle tests in
-`Tests/Core/LifecycleTests.js`: **515** tests, all passing in headless Chrome.
-`npm test` runs 161 tests in `run-tests.js` and the 180 tests of the five
-DOM-free suites. CI runs all three.
+The browser runner uses a real document, including keyboard and modal tests in
+`Tests/App/InteractionTests.js`. Node runs the mock DOM tests, DOM-free suites,
+SSR snapshots, import-order checks, package checks and build tests.
 
 The quality assessment below is from the October 2026 review of the 490 tests
 that existed then, and still applies to them.
@@ -95,9 +93,9 @@ code where a bug is noted.
 3. **Keyed `For`:** insert, reorder, and remove keep each row's DOM node, and row thunks still update.
 4. ~~**I4 / #45:** an effect that throws doesn't block other effects in the same or later flushes.~~ Done in `run-tests.js` ("Scheduler error isolation and lanes"), covering every lane (Sync inside and outside `batch`, Discrete via the microtask flush, Default, Transition, Idle), post-flush callbacks, DOM writes, re-queue order, and priority. `run-tests.js` now has `itAsync` for tests that must await a microtask or timer.
 5. ~~**I3 / #46:** after unmounting, a reused pooled element doesn't fire the old action or `onAppear`. After unmounting, a state write doesn't touch detached nodes.~~ Done in `run-tests.js` ("Element pool release cleanup"), including `onDisappear` on release, `onAppear` of content disposed before it appeared, lifecycle maps back at baseline after 1,000 rows, replaced TabView, NavigationStack, and GeometryReader content, legacy elements with their own listeners, and NavigationStack's animation timer after unmount. The detached-node write is covered by the #44 tests.
-6. **I7 / #50:** `Button(a).onTapGesture(f)` fires both handlers. `frame({ maxWidth: 'infinity' })` produces valid CSS. The modifier-order spec needs the #50 design first.
+6. **I7 / #50:** `Button(a).onTapGesture(f)` fires both handlers. `frame({ maxWidth: 'infinity' })` produces valid CSS. See the modifier-order tests in `run-tests.js`.
 7. **I9 / #51:** Toggle has `role="switch"`, and `aria-checked` follows both clicks and external state writes.
-8. ~~**I8 / #47:** every package entry loads, and the `.d.ts` exports match the runtime exports.~~ Done in `scripts/check-package.js`, with the still-undeclared exports listed in `scripts/types-baseline.json`.
+8. ~~**I8 / #47:** every package entry loads, and the `.d.ts` exports match the runtime exports.~~ Done in `scripts/check-package.js`, with an empty untyped baseline.
 9. **I5 / I6 / #49:** sibling subtrees with different `.environment` values each read their own. Importing the library in plain `node` doesn't throw.
 
 ## Cleanup plan

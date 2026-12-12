@@ -11,14 +11,17 @@ You can develop without installing packages or running a build.
 
 ## Run an example
 
-With Git and Python 3 installed, run these commands and open the
-[Counter](http://localhost:8000/Examples/Counter/).
+Run these commands with Git and Swift 6 installed.
 
 ```sh
 git clone https://github.com/ShawnBaek/SwiftUI-For-Web
 cd SwiftUI-For-Web
-python3 serve.py 8000
+swift serve.swift 8000
 ```
+
+Open [Counter](http://127.0.0.1:8000/Examples/Counter/). Swift runs the local
+server only. `npm run serve` starts the same server. You can deploy the
+files to any static host.
 
 The [Todo app](Examples/TodoApp/) shows two-way bindings and filtered lists.
 See [Charts](Examples/Charts/) for data visualization and
@@ -28,7 +31,7 @@ and hydration.
 ## Write a counter
 
 Save this as `counter.html` in the repository root and open
-[localhost:8000/counter.html](http://localhost:8000/counter.html) with the
+[127.0.0.1:8000/counter.html](http://127.0.0.1:8000/counter.html) with the
 server running.
 
 ```html
@@ -62,6 +65,10 @@ through the function that reads `count.value`. The rest of the view stays in pla
 | `TextField('Name', name.binding)` | Reads and writes a string state. |
 | `ForEach(items, { id: 'id' }, row => Text(row.title))` | Updates a keyed list when `items` is a `State` or `Binding`. |
 
+Create `State` inside a view factory for each instance, or at module scope
+to share it. Use `Show` for conditional content and `ForEach` for lists.
+See the [reactivity design](docs/adr/0001-reactivity.md).
+
 For a reactive list, keep the same item objects when reordering. Replacing
 an object with a new one under the same key recreates that row. See the
 [reactivity guide](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/reactivity-layout.html).
@@ -77,7 +84,8 @@ node scripts/build.js --entry Examples/Counter/index.html --out-dir dist/counter
 
 Serve `dist/counter/` as the site root. The builder combines static imports,
 splits dynamic imports into separate files, and adds content hashes to asset
-names. See `build-report.json` for sizes and the
+names. Add `--incremental` to preserve unchanged output files on rebuild.
+See `build-report.json` for sizes and the
 [build guide](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/build.html)
 for options and limitations.
 
@@ -102,8 +110,8 @@ npm run validate
 npm run bench -- --release
 ```
 
-`validate` runs the tests, builds the library in `dist/`, and checks the
-gzip size budget. It replaces any existing `dist/` contents. The benchmark
+`validate` tests the source and the library built in `dist/`, then checks
+the gzip size budget. It replaces any existing `dist/` contents. The benchmark
 uses that library build.
 
 ## Contributing

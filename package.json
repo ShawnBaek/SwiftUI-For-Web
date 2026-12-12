@@ -49,19 +49,21 @@
   ],
   "scripts": {
     "test": "node run-tests.js && node scripts/run-node-suites.js && node scripts/check-import-order.js && node scripts/check-package.js && node scripts/build-tests.js",
-    "validate": "npm test && npm run test:browser && npm run build && npm run size",
+    "validate": "npm test && npm run test:browser && npm run build && npm run test:release && npm run size",
+    "test:release": "node --import ./scripts/release-imports.js run-tests.js && node --import ./scripts/release-imports.js scripts/run-node-suites.js && node --import ./scripts/release-imports.js scripts/run-browser-tests.js --release",
     "test:browser": "node scripts/run-browser-tests.js",
     "bench": "node scripts/run-browser-tests.js --bench",
     "test:package": "node scripts/check-package.js",
     "test:build": "node scripts/build-tests.js",
     "build": "node scripts/build.js",
     "size": "node scripts/size.js dist --budget-gzip-kb 120",
-    "serve": "python3 serve.py 8000",
+    "serve": "swift serve.swift 8000",
+    "test:serve": "node scripts/server-tests.js",
     "test:cold-load": "node scripts/cold-load.js",
-    "example:airbnb": "echo 'Open http://localhost:8000/Examples/Airbnb/' && npm run serve",
-    "example:counter": "echo 'Open http://localhost:8000/Examples/Counter/' && npm run serve",
-    "example:todo": "echo 'Open http://localhost:8000/Examples/TodoApp/' && npm run serve",
-    "example:charts": "echo 'Open http://localhost:8000/Examples/Charts/' && npm run serve"
+    "example:airbnb": "echo 'Open http://127.0.0.1:8000/Examples/Airbnb/' && npm run serve",
+    "example:counter": "echo 'Open http://127.0.0.1:8000/Examples/Counter/' && npm run serve",
+    "example:todo": "echo 'Open http://127.0.0.1:8000/Examples/TodoApp/' && npm run serve",
+    "example:charts": "echo 'Open http://127.0.0.1:8000/Examples/Charts/' && npm run serve"
   },
   "repository": {
     "type": "git",

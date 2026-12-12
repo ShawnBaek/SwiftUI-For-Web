@@ -15,7 +15,7 @@ get wrong, for example `Text(count.value)` silently never updating.
 ## Decision
 
 1. **Signal-as-value.**
-   - Views and style modifiers accept a `State` or `Binding` directly, for example `Text(count)` and `.opacity(isVisible)`, and subscribe on their own. Today that is `Text` and the style modifiers in the table below; other views follow as #48 migrates them.
+   - Views and style modifiers accept a `State` or `Binding` directly, for example `Text(count)` and `.opacity(isVisible)`, and subscribe on their own. The table below lists supported modifiers.
    - Thunks are only for derived expressions, such as ``Text(() => `${count.value} items`)``.
    - A plain value such as `Text(count.value)` is a static snapshot, which is the correct meaning of that code.
 2. **Control flow.**
@@ -27,7 +27,7 @@ get wrong, for example `Text(count.value)` silently never updating.
    - State at module scope is shared, like an app-level `@StateObject`.
 4. **Development warning.**
    - Development builds warn once per call site when `State.value` is read outside a tracking scope while a view is being built.
-   - This needs a development/production switch, which the framework doesn't have yet, so it ships with the diagnostics work in #42.
+   - The release builder disables these warnings through `DEV_BUILD`.
 
 ## Status of each part
 
@@ -40,8 +40,8 @@ get wrong, for example `Text(count.value)` silently never updating.
 
 ## Consequences
 
-- To do: add the run-once body, `ForEach`, and the per-instance meaning of `new State()` inside a view function to the README's SwiftUI mapping table (it has a `Show` row today).
+- The [README](../../README.md#write-a-counter) covers the run-once body, keyed lists, and state ownership.
 - The divergence from a re-evaluated `body` stays a documented exception in ARCHITECTURE §5.
 - A modifier given a `State` without a reactive owner applies once and logs the existing unowned-render warning, the same as a `Text` thunk does.
 - When its value changes, a State-driven modifier first restores the style properties and attributes its previous value wrote, so nothing stale is left behind.
-- Known limitation until #50: modifiers still write onto one element, so in `.padding(state).padding(16)` a change to `state` overwrites the later static `16`. #50's ordered layering fixes this.
+- Ordered modifier layers (#50) keep repeated modifiers such as `.padding(state).padding(16)` independent.

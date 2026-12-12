@@ -943,11 +943,9 @@ cd SwiftUI-For-Web</code></pre>
         <div class="step-number">2</div>
         <div class="step-content">
           <h3>Start a local server</h3>
-          <p>ES modules require a server to work properly.</p>
+          <p>Use Swift 6 to serve the ES modules locally.</p>
           <div class="code-panel">
-            <pre><code>python3 serve.py 8000
-<span class="comment"># or</span>
-npx serve .</code></pre>
+            <pre><code>swift serve.swift 8000</code></pre>
           </div>
         </div>
       </div>
@@ -978,7 +976,7 @@ npx serve .</code></pre>
         <div class="step-number">4</div>
         <div class="step-content">
           <h3>Open in browser</h3>
-          <p>Visit <code style="background: var(--bg-code); padding: 2px 8px; border-radius: 4px;">http://localhost:8000</code> and see your app!</p>
+          <p>Visit <code style="background: var(--bg-code); padding: 2px 8px; border-radius: 4px;">http://127.0.0.1:8000</code> and see your app!</p>
         </div>
       </div>
     </div>

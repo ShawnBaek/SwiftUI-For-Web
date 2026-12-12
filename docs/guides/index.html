@@ -84,8 +84,7 @@ has an <strong>Open in Playground</strong> button.</p>
   <code>Text(count.value)</code> mistake.</li>
   <li><strong>Release build.</strong> <code>--bundle</code> scope-hoists an app into one module, <code>--hash</code> names files by content,
   and <code>npm run size</code> keeps the library under a 120 KB gzip budget.</li>
-  <li><strong>Reliable cold loads.</strong> <code>serve.py</code> no longer resets connections on a cold load and reports a module that
-  fails to load instead of showing a blank page.</li>
+  <li><strong>Reliable cold loads.</strong> <code>serve.swift</code> serves modules concurrently and shows an error on the page if a module fails to load.</li>
 </ul>
 
 <h2>A first taste</h2>
