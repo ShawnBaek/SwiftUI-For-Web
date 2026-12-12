@@ -8,6 +8,21 @@ import { Text, AccessibilityHeadingLevel } from '../../src/View/Text.js';
 import { render } from '../../src/Core/Renderer.js';
 
 describe('Text', () => {
+  it('keeps extracted modifiers bound to the right text through mixed chains', () => {
+    const first = Text('first');
+    const second = Text('second');
+    const { padding } = first;
+    const { bold } = second;
+    const padded = render(padding(7).italic());
+    const strong = render(bold().padding(3));
+    expect(padded.textContent).toBe('first');
+    expect(padded.style.padding).toBe('7px');
+    expect(padded.style.fontStyle).toBe('italic');
+    expect(strong.textContent).toBe('second');
+    expect(strong.style.fontWeight).toBe('700');
+    expect(render(first).style.padding).toBe('');
+  });
+
   describe('Factory Function', () => {
     it('should create a descriptor with type Text', () => {
       const text = Text('Hello');

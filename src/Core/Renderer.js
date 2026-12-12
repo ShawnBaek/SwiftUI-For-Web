@@ -1328,25 +1328,55 @@ registerRenderer('Show', (props) => {
   return wrapper;
 });
 
+// Return indices of retained rows that can stay in place (a longest
+// increasing subsequence of their previous positions). New rows have index
+// -1. Only reorders need this O(n log n) pass.
+function stationaryRows(entries, pinned) {
+  const tails = [];
+  const previous = new Int32Array(entries.length);
+  for (let i = 0; i < entries.length; i++) {
+    const index = entries[i].index;
+    if (index < 0) continue;
+    // With insertBefore, keep the focused row attached. Rows crossing it
+    // cannot belong to the same increasing subsequence.
+    if (pinned >= 0 && (i < pinned) !== (index < entries[pinned].index)) continue;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (entries[tails[mid]].index < index) lo = mid + 1;
+      else hi = mid;
+    }
+    previous[i] = lo ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  }
+  const stable = new Set();
+  for (let i = tails[tails.length - 1]; i >= 0; i = previous[i]) stable.add(i);
+  return stable;
+}
+
 // For — reactive keyed list
 registerRenderer('For', (props) => {
   const { each, render: renderRow, keyFn } = props;
   const wrapper = document.createElement('div');
   wrapper.style.display = 'contents';
 
-  /** @type {Map<any, { node: Node, dispose: () => void, item: any }>} */
+  /** @type {Map<any, { node: Node, dispose: () => void, item: any, index: number }>} */
   const rows = new Map();
 
   createEffect(() => {
     const items = each() || [];
     const seen = new Set();
 
-    let prevSibling = null;
+    const initial = rows.size === 0;
+    const next = [];
+    let lastIndex = -1;
+    let reordered = false;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const key = keyFn(item, i);
       if (seen.has(key)) {
         console.warn('[For] duplicate key:', key, '— behavior undefined');
+        continue;
       }
       seen.add(key);
 
@@ -1369,23 +1399,58 @@ registerRenderer('For', (props) => {
           dispose = d;
           node = untrack(() => render(renderRow(item, i)));
         });
-        entry = { node, dispose, item };
+        entry = { node, dispose, item, index: -1 };
         rows.set(key, entry);
       }
 
-      const target = prevSibling ? prevSibling.nextSibling : wrapper.firstChild;
-      if (entry.node && entry.node !== target) {
-        wrapper.insertBefore(entry.node, target);
+      // Append in source order on first render, including the server DOM
+      // shim where prepending to an array would be quadratic.
+      if (initial) {
+        entry.index = i;
+        if (entry.node) wrapper.appendChild(entry.node);
+        continue;
       }
-      prevSibling = entry.node;
+      if (entry.index >= 0) {
+        if (entry.index < lastIndex) reordered = true;
+        lastIndex = entry.index;
+      }
+      next.push(entry);
     }
 
+    if (initial) return;
     for (const [key, entry] of rows) {
       if (!seen.has(key)) {
         entry.dispose();
         removeNode(entry.node);
         rows.delete(key);
       }
+    }
+
+    // Insert from the end so the following row is always a valid anchor.
+    // Removing a row never re-inserts its neighbours or blurs their inputs.
+    // moveBefore preserves focus and selection. On older browsers, move
+    // siblings around the focused row instead of detaching a live input.
+    const canMove = typeof wrapper.moveBefore === 'function';
+    let stable = null;
+    if (reordered) {
+      const active = !canMove && wrapper.getRootNode?.().activeElement;
+      const pinned = active && wrapper.contains(active)
+        ? next.findIndex(entry => entry.index >= 0 && entry.node?.contains(active))
+        : -1;
+      stable = stationaryRows(next, pinned);
+    }
+    let anchor = null;
+    for (let i = next.length - 1; i >= 0; i--) {
+      const entry = next[i];
+      if (!entry.node) continue;
+      if (entry.index < 0) {
+        wrapper.insertBefore(entry.node, anchor);
+      } else if (stable && !stable.has(i)) {
+        if (canMove) wrapper.moveBefore(entry.node, anchor);
+        else wrapper.insertBefore(entry.node, anchor);
+      }
+      entry.index = i;
+      anchor = entry.node;
     }
   });
 

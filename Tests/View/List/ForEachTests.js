@@ -5,11 +5,80 @@
 
 import { describe, it, expect } from '../../TestUtils.js';
 import { ForEach, Range } from '../../../src/View/List/ForEach.js';
+import { TextField } from '../../../src/View/Control/TextField.js';
 import { Text } from '../../../src/View/Text.js';
 import { VStack } from '../../../src/Layout/Stack/VStack.js';
+import { App } from '../../../src/App/App.js';
+import { State } from '../../../src/Data/State.js';
+import { flushSync } from '../../../src/Core/Scheduler.js';
 import { render } from '../../../src/Core/Renderer.js';
 
 describe('ForEach', () => {
+  it('moves only the swapped rows and keeps focus on an untouched row during removal', () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const items = new State(Array.from({ length: 10 }, (_, id) => ({ id })));
+    const app = App(() => ForEach(items, { id: 'id' }, row => Text(row.id))).mount(host);
+    const list = host.firstElementChild;
+    const original = Array.from(list.children);
+    const observer = new MutationObserver(() => {});
+    observer.observe(list, { childList: true });
+    const insertions = () => observer.takeRecords().reduce((n, record) => n + record.addedNodes.length, 0);
+    try {
+      original[5].tabIndex = 0;
+      original[5].focus();
+      const next = items.value.slice();
+      [next[1], next[8]] = [next[8], next[1]];
+      items.value = next;
+      flushSync();
+      expect(list.textContent).toBe('0823456719');
+      expect(insertions()).toBe(2);
+      expect(document.activeElement).toBe(original[5]);
+
+      items.value = next.slice(1);
+      flushSync();
+      expect(list.textContent).toBe('823456719');
+      expect(insertions()).toBe(0);
+      expect(document.activeElement).toBe(original[5]);
+
+      items.value = [next[9], ...next.slice(1, 9), { id: 10 }];
+      flushSync();
+      expect(list.textContent).toBe('98234567110');
+      expect(insertions()).toBe(2);
+      expect(list.firstElementChild).toBe(original[9]);
+    } finally {
+      observer.disconnect();
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  for (const fallback of [false, true]) {
+    const suffix = fallback ? ' without moveBefore' : '';
+    it('keeps the selection when the focused row rotates to the end' + suffix, () => {
+      const host = document.body.appendChild(document.createElement('div'));
+      const items = new State(['Alpha', 'Beta', 'Gamma'].map(id => ({ id, name: new State(id) })));
+      const app = App(() => ForEach(items, { id: 'id' }, row =>
+        VStack(TextField('Name', row.name.binding))
+      )).mount(host);
+      try {
+        if (fallback) Object.defineProperty(host.firstElementChild, 'moveBefore', { value: undefined });
+        const input = host.querySelector('input');
+        input.focus();
+        input.setSelectionRange(1, 4);
+        const [a, b, c] = items.value;
+        items.value = [b, c, a];
+        flushSync();
+        expect(host.querySelectorAll('input')[2]).toBe(input);
+        expect(document.activeElement).toBe(input);
+        expect(input.selectionStart).toBe(1);
+        expect(input.selectionEnd).toBe(4);
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    });
+  }
+
   describe('Factory Function', () => {
     it('should create a descriptor with type ForEach', () => {
       const forEach = ForEach(['a', 'b'], item => Text(item));

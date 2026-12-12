@@ -597,6 +597,30 @@ async function collectApplicationCandidates(entry, outDir) {
   return [...candidates].filter((file) => !isInside(outDir, file));
 }
 
+// Disable stack capture in both application paths as well as the library.
+// Restrict the substitution to the framework module, never user code.
+async function releaseSource(file) {
+  const source = await readFile(file, 'utf8');
+  return file === path.join(srcDir, 'Core/Dev.js')
+    ? source.replace('export const DEV_BUILD = true;', 'export const DEV_BUILD = false;')
+    : source;
+}
+
+// The framework stylesheet has two unconditional same-directory imports.
+// Keep their cascade order and relative URL base while avoiding a second
+// render-blocking request round. Leave other stylesheets and qualifiers alone.
+async function applicationCSS(file, retained) {
+  const source = await readFile(file, 'utf8');
+  if (file !== path.join(srcDir, 'styles/index.css')) return source;
+  const imports = [...source.matchAll(/^@import ['"]\.\/(reset|base)\.css['"];$/gm)];
+  if (imports.length !== 2 || source.match(/@import/g)?.length !== 2) return source;
+  const files = imports.map(([, name]) => path.join(path.dirname(file), name + '.css'));
+  const styles = await Promise.all(files.map(f => readFile(f, 'utf8')));
+  if (styles.some(css => /@import|@charset/i.test(css))) return source;
+  files.forEach(f => retained.add(f));
+  return imports.reduce((css, [statement], i) => css.replace(statement, () => styles[i]), source);
+}
+
 async function buildLibrary(outDir) {
   await rm(outDir, { recursive: true, force: true });
   await mkdir(path.join(outDir, 'src'), { recursive: true });
@@ -605,11 +629,7 @@ async function buildLibrary(outDir) {
   for (const file of files) {
     const target = path.join(outDir, projectRelative(file));
     await mkdir(path.dirname(target), { recursive: true });
-    let source = await readFile(file, 'utf8');
-    // Development checks are off in the optimized build (#52).
-    if (projectRelative(file) === 'src/Core/Dev.js') {
-      source = source.replace('export const DEV_BUILD = true;', 'export const DEV_BUILD = false;');
-    }
+    const source = await releaseSource(file);
     await writeFile(target, minify(source, file));
   }
 
@@ -680,7 +700,7 @@ async function buildApplication(entry, outDir, options = {}) {
       load: async (id) => {
         const file = idFile(id);
         bundledFiles.add(file);
-        const rewritten = rewritePublicImports(await readFile(file, 'utf8'), file, exportMap);
+        const rewritten = rewritePublicImports(await releaseSource(file), file, exportMap);
         optimizedImports += rewritten.optimizedImports;
         for (const reference of staticURLReferences(rewritten.source)) {
           const dependency = resolveLocalReference(reference, path.dirname(file));
@@ -724,6 +744,7 @@ async function buildApplication(entry, outDir, options = {}) {
   await writeFile(path.join(outDir, 'index.html'), outputHTML);
   emitted.add('index.html');
 
+  const inlinedStyles = new Set();
   while (queue.length > 0) {
     const file = queue.shift();
     if (retained.has(file)) continue;
@@ -738,7 +759,7 @@ async function buildApplication(entry, outDir, options = {}) {
     const extension = path.extname(file).toLowerCase();
 
     if (extension === '.js') {
-      const original = await readFile(file, 'utf8');
+      const original = await releaseSource(file);
       const rewritten = rewritePublicImports(original, file, exportMap);
       optimizedImports += rewritten.optimizedImports;
       await writeFile(target, minify(rewritten.source, file));
@@ -754,7 +775,7 @@ async function buildApplication(entry, outDir, options = {}) {
         else if (!dependency) externalReferences.add(reference);
       }
     } else if (extension === '.css') {
-      const source = await readFile(file, 'utf8');
+      const source = await applicationCSS(file, inlinedStyles);
       await writeFile(target, minify(source, file));
       for (const reference of cssReferences(source)) {
         const dependency = resolveLocalReference(reference, path.dirname(file));
@@ -781,9 +802,8 @@ async function buildApplication(entry, outDir, options = {}) {
     await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   }
 
-  if (bundle) {
-    for (const file of bundledFiles) retained.add(file);
-  }
+  for (const file of bundledFiles) retained.add(file);
+  for (const file of inlinedStyles) retained.add(file);
 
   const candidates = await collectApplicationCandidates(entry, outDir);
   const retainedFiles = [...retained].map(projectRelative).sort();

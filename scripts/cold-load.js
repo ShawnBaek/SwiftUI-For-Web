@@ -11,10 +11,14 @@
  * Usage:
  *   node scripts/cold-load.js [--runs 20] [--wait 3000] [--url http://host:port/] [page ...]
  *
+ * Add --vitals '<selector>' to sample a single click that changes visible
+ * text, e.g. --vitals button dist/rows/. See Tests/Benchmark/RESULTS.md.
+ *
  * Without --url it starts `python3 serve.py` on a free port. Pages default to
  * Examples/HelloWorld/, Examples/TestShowcase/ and Examples/Netflix/.
  * Set BROWSER_BIN to choose the browser executable.
  */
+import { prepareVitals, sampleClick, reportVitals } from './vitals.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -33,6 +37,7 @@ const option = (name, fallback) => {
 const runs = Number(option('--runs', 20));
 const wait = Number(option('--wait', 3000));
 let base = option('--url', null);
+const click = option('--vitals', null);
 const pages = args.length ? args : ['Examples/HelloWorld/', 'Examples/TestShowcase/', 'Examples/Netflix/'];
 
 const candidates = [
@@ -98,7 +103,9 @@ async function coldLoad(browser, url) {
       const message = JSON.parse(buffer.slice(0, end));
       buffer = buffer.slice(end + 1);
       if (message.id && pending.has(message.id)) {
-        pending.get(message.id)(message.result || {});
+        const { resolve, reject } = pending.get(message.id);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message.result || {});
         pending.delete(message.id);
       } else if (message.method === 'Runtime.exceptionThrown') {
         const details = message.params.exceptionDetails;
@@ -111,22 +118,25 @@ async function coldLoad(browser, url) {
       }
     }
   });
-  const send = (method, params = {}, sessionId) => new Promise((resolve) => {
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const messageId = ++id;
-    pending.set(messageId, resolve);
+    pending.set(messageId, { resolve, reject });
     input.write(`${JSON.stringify({ id: messageId, method, params, sessionId })}\0`);
   });
   try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     for (const domain of ['Runtime', 'Log', 'Page']) await send(`${domain}.enable`, {}, sessionId);
+    const command = (method, params) => send(method, params, sessionId);
+    if (click) await prepareVitals(command);
     await send('Page.navigate', { url }, sessionId);
     await sleep(wait);
     const { result } = await send('Runtime.evaluate', {
       expression: "(document.querySelector('#root') || document.body).innerHTML.trim().length",
       returnByValue: true,
     }, sessionId);
-    return { rendered: Boolean(result?.value), errors };
+    const metrics = click ? await sampleClick(command, click) : null;
+    return { rendered: Boolean(result?.value), errors, metrics };
   } finally {
     child.kill('SIGKILL');
     await new Promise((resolve) => child.once('close', resolve));
@@ -143,13 +153,19 @@ async function main() {
     for (const page of pages) {
       let pageBlank = 0;
       const seen = new Map();
+      const samples = [];
       for (let i = 0; i < runs; i++) {
-        const { rendered, errors } = await coldLoad(browser, new URL(page, base).href);
+        const { rendered, errors, metrics } = await coldLoad(browser, new URL(page, base).href);
+        if (metrics) samples.push(metrics);
         if (!rendered) pageBlank++;
         for (const error of errors) seen.set(error, (seen.get(error) || 0) + 1);
       }
       blank += pageBlank;
       console.log(`${page}: ${pageBlank}/${runs} cold loads rendered nothing`);
+      if (click) {
+        reportVitals(samples);
+        if (seen.size) process.exitCode = 1;
+      }
       for (const [error, count] of seen) console.log(`  [${count}x] ${error.slice(0, 240)}`);
     }
   } finally {
