@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Run `swift serve.swift 8000` or `npm run serve` for local development.
+  The Swift server replaces the Python script and listens on 127.0.0.1.
+
+- Scoped environment objects on legacy views now leave siblings and explicit
+  application defaults unchanged (#49).
+- Application builds can preserve unchanged outputs with `--incremental`.
+  Bundles omit unused pure exports and support `--mangle` for literal constants
+  (#41). Validation runs the Node and browser suites on source and release.
 - Docs (#53): 3.1 guides on the site (`docs/guides/`): static rendering,
   islands and hydration, presentations, gestures and animation, reactivity
   and layout, accessibility, the release build, and a 3.0 → 3.1 migration
@@ -10,7 +18,7 @@
   sandboxed iframe that imports the deployed `src/`, shows runtime and syntax
   errors with line numbers, has examples (including a `renderToString`
   preview, run in a Worker), and shares code through a gzip-compressed URL
-  hash. `serve.py` now sends `Access-Control-Allow-Origin: *`, as GitHub
+  hash. The local server sends `Access-Control-Allow-Origin: *`, as GitHub
   Pages does, so the opaque-origin preview can import the modules locally.
 - Fixed: render errors from built-in views said nothing about where the view
   was created. `chainable()` copied only enumerable properties and dropped
@@ -395,10 +403,9 @@ Each entry includes its migration notes.
   framework's module order: Python's `http.server` and `ThreadingHTTPServer`
   listen with a backlog of 5, a cold load opens more connections than that,
   and the operating system resets the overflow. One reset module fails the
-  whole module graph, so `main.js` never runs and no error names it. `serve.py`
-  now listens with a backlog of 1024, and every HTML page it serves reports a
+  whole module graph, so `main.js` never runs and no error names it. The local
+  server listens with a backlog of 1024, and every HTML page it serves reports a
   script or module that failed to load, in the console and on the page.
-  `npm run serve` and the Playwright config use `serve.py`.
   `scripts/check-import-order.js` (in `npm test`) imports every module first in
   a fresh module map to catch circular-import TDZ errors, and
   `scripts/cold-load.js` (optional) counts blank cold loads in headless Chrome.

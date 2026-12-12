@@ -78,7 +78,10 @@ Fine-grained updates (signals → textContent / attributes / styles)
 ```
 
 - **The body runs once.** Updates come from effects that read signals, through
-  thunks such as `Text(() => …)` and reactive modifiers. There's no virtual DOM.
+  `Text(count)`, derived values like `Text(() => …)`, and reactive modifiers.
+  Create `State` inside a view factory for per-instance state. Module-level
+  state is shared. Use `Show` for branches and keyed `ForEach` for lists.
+  See [ADR 0001](docs/adr/0001-reactivity.md).
 - **Descriptors are immutable.** Modifiers return new frozen descriptors.
 - **Every resource has an owner.** Effects, listeners, lifecycle callbacks, and
   pooled elements are released when their owner is disposed.
