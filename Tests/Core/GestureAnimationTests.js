@@ -220,6 +220,29 @@ describe('Removal transitions (browser)', () => {
     }
   });
 
+  it('keeps exiting rows alive across a full replacement and a second clear', async () => {
+    const root = attachedRoot();
+    const items = new State(['a', 'b']);
+    const fade = AnyTransition.opacity.animation(Animation.linear(0.1));
+    const app = App(() => For(() => items.value, item =>
+      item === 'a' ? Text(item).transition(fade) : Text(item), item => item)).mount(root);
+    try {
+      const first = root.querySelector('span');
+      items.value = ['c', 'd'];
+      flushSync();
+      expect(first.isConnected).toBe(true);
+      expect(first.getAttribute('aria-hidden')).toBe('true');
+      items.value = [];
+      flushSync();
+      expect(root.textContent).toBe('a');
+      await wait(200);
+      expect(root.textContent).toBe('');
+    } finally {
+      app.unmount();
+      root.remove();
+    }
+  });
+
   it('prefers-reduced-motion removes the view at once', () => {
     const root = attachedRoot();
     const shown = new State(true);

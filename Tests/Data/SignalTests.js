@@ -23,6 +23,35 @@ import {
 import { flushSync } from '../../src/Core/Scheduler.js';
 
 describe('Signal', () => {
+  it('disconnects repeated, mixed and conditional reads on rerun and disposal', () => {
+    const [active, setActive] = createSignal(true);
+    const [label, setLabel] = createSignal('one');
+    const observers = new Set();
+    const values = [];
+    const stop = createEffect(() => {
+      if (!active()) return;
+      trackObservers(observers);
+      trackObservers(observers);
+      values.push(label() + label());
+    });
+    try {
+      notifyObserversSet(observers);
+      flushSync();
+      setActive(false);
+      flushSync();
+      expect(observers.size).toBe(0);
+      setLabel('two');
+      flushSync();
+      expect(values).toEqual(['oneone', 'oneone']);
+      setActive(true);
+      flushSync();
+      expect(values).toEqual(['oneone', 'oneone', 'twotwo']);
+    } finally {
+      stop();
+    }
+    expect(observers.size).toBe(0);
+  });
+
   describe('createSignal', () => {
     it('returns [read, write]', () => {
       const [read, write] = createSignal(0);

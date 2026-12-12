@@ -117,6 +117,7 @@ export function removeCallbacks(element) {
  * @param {HTMLElement} element
  */
 export function releaseCallbacks(element) {
+  if (!_appearCallbacks.size && !_disappearCallbacks.size) return;
   _appearCallbacks.delete(element);
   _newAppearElements.delete(element);
   const disappear = _disappearCallbacks.get(element);

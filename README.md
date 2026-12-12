@@ -97,11 +97,29 @@ as they approach the viewport.
 
 ## Performance and tests
 
-In five cold loads of the 1,000-row example under mobile emulation, median
-LCP fell from 704 to 412 ms. Median click latency for swapping two rows fell
-from 56 to 16 ms. CLS stayed at zero. These are local measurements of one
-workload. The [benchmark report](Tests/Benchmark/RESULTS.md) covers the test
-conditions, the Todo app, and a separate comparison with Svelte 5.
+We ran the [JS Framework Benchmark](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
+keyed table locally in Chrome 159. Both implementations passed `isKeyed`.
+Times are medians in milliseconds, including rendering. These measurements
+are separate from the [published results](https://krausest.github.io/js-framework-benchmark/).
+
+| Operation (ms) | CPU slowdown | SwiftUI-For-Web | Svelte 5.42.1 |
+|---|---:|---:|---:|
+| Create 1,000 rows | 1× | 42.9 | 38.3 |
+| Replace 1,000 rows | 1× | 50.0 | 43.9 |
+| Swap rows 2 and 999 | 4× | 39.5 | 38.9 |
+| Create 10,000 rows | 1× | 429.6 | 431.2 |
+| Append 1,000 to 1,000 rows | 1× | 47.2 | 41.0 |
+| Clear 1,000 rows | 4× | 31.0 | 21.3 |
+
+The [full report](Tests/Benchmark/RESULTS.md#js-framework-benchmark) covers
+all nine operations, memory, page size, first paint and reproduction steps.
+
+Our separate [three-cell list test](Tests/Benchmark/RESULTS.md#keyed-list-updates-2026-12-12)
+measures state changes through layout and excludes paint. The time to create
+1,000 rows fell from 19.8 to 15.5 ms in that test. With mobile emulation,
+median LCP fell from 408 to 380 ms, CLS stayed at zero and swap click latency
+rose from 16 to 24 ms. See the [mobile measurements](Tests/Benchmark/RESULTS.md#mobile-cold-loads-2026-12-12)
+and [animation checks](Tests/Benchmark/RESULTS.md#animation-checks-2026-12-12).
 
 Run the checks with Node.js 20.6+ and a Chromium-based browser.
 
@@ -111,8 +129,9 @@ npm run bench -- --release
 ```
 
 `validate` tests the source and the library built in `dist/`, then checks
-the gzip size budget. It replaces any existing `dist/` contents. The benchmark
-uses that library build.
+the gzip size budget. It replaces any existing `dist/` contents.
+`npm run bench -- --release` runs the three-cell test against that build.
+The [upstream runner](Tests/Benchmark/RESULTS.md#reproduce-the-upstream-run) has separate setup steps.
 
 ## Contributing
 

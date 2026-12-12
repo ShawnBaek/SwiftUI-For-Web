@@ -20,9 +20,8 @@
  */
 
 import { lazyChainable } from '../../Core/Chainable.js';
-import { createDescriptor } from '../../Core/ViewDescriptor.js';
 
-const chainable = lazyChainable();
+const chainable = lazyChainable('ZStack');
 
 /**
  * ZStack - Layered stack layout (z-axis)
@@ -53,11 +52,13 @@ export function ZStack(optionsOrChildren, ...children) {
   }
 
   // Flatten and filter children
-  actualChildren = actualChildren.flat().filter(c => c != null);
+  if (actualChildren.some(c => c == null || Array.isArray(c))) {
+    actualChildren = actualChildren.flat().filter(c => c != null);
+  }
 
-  return chainable(createDescriptor('ZStack', {
+  return chainable({
     alignment: options.alignment ?? 'center'
-  }, actualChildren));
+  }, actualChildren);
 }
 
 export default ZStack;

@@ -10,7 +10,7 @@
  * 3. Event delegation: Click/input events use root-level delegation
  * 4. Modifier batching: All style writes happen in a single pass per element
  * 5. Reduced reflows: Uses cssText for bulk style application where possible
- * 6. Eliminated data-view attributes in production (removed debug overhead)
+ * 6. Clone empty stack markup and batch keyed list insertions and removals
  */
 
 import { applyAccessibilityLabel, applyAccessibilityValue, applyAccessibilityHint, restoreAccessibilityNodes } from './Accessibility.js';
@@ -24,7 +24,7 @@ import { acquireElement, releaseTree, onRelease } from './ElementPool.js';
 import { onAppear, onDisappear, cancelAppear } from './LifecycleObserver.js';
 import { delegateEvent } from './EventDelegate.js';
 import { gestureAllowed } from '../Gesture/Gesture.js';
-import { removeWithTransition } from '../Animation/Animation.js';
+import { removeWithTransition, hasRemovalTransition } from '../Animation/Animation.js';
 import { isHydrating, hydrationFrame, withoutHydration } from './Hydration.js';
 import { createRoot, createEffect, getOwner, onCleanup, untrack } from '../Data/Signal.js';
 import { installReactiveModifier } from './SignalRenderer.js';
@@ -188,7 +188,7 @@ function renderDescriptorBody(descriptor, renderer) {
   // Tag with descriptor type for e2e selectors and devtools inspection.
   // Per-type renderers may override (e.g. TextField sets 'TextField' on
   // the inner <input>) — we don't clobber a more specific value.
-  if (element && element.dataset && !element.dataset.view) {
+  if (element && !element.hasAttribute?.('data-view') && element.dataset && !element.dataset.view) {
     element.dataset.view = descriptor.type;
   }
 
@@ -1025,7 +1025,7 @@ function applyShaderEffect(element, value, modifierType) {
 
 // Text
 const TEXT_HEADING_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-registerRenderer('Text', (props) => {
+function renderText(props) {
   // Default <span>; `.accessibilityHeading(.h1..h6)` swaps to a heading tag
   // so both screen readers and search engines see the right semantics.
   const tag = TEXT_HEADING_TAGS.has(props.headingLevel) ? props.headingLevel : 'span';
@@ -1092,7 +1092,8 @@ registerRenderer('Text', (props) => {
   }
 
   return element;
-});
+}
+registerRenderer('Text', renderText);
 
 function getFontWeightValue(weight) {
   const weights = {
@@ -1109,27 +1110,64 @@ function getFontWeightValue(weight) {
   return weights[weight] || weight;
 }
 
-// VStack
-registerRenderer('VStack', (props, children) => {
-  const element = acquireElement('div');
-  element.style.display = 'flex';
-  element.style.flexDirection = 'column';
-  element.style.alignItems = alignmentToCSS(props.alignment, 'horizontal');
-  element.style.gap = `${props.spacing ?? 8}px`;
-  element.appendChild(withStackAxis('vertical', () => renderChildren(children)));
-  return element;
-});
+// Cache only detached, empty markup. Clones receive their own content and
+// effects under the current owner. Keep one shape per axis per document.
+const stackTemplates = new WeakMap();
 
-// HStack
-registerRenderer('HStack', (props, children) => {
+function isPlainText(child) {
+  if (!isDescriptor(child) || child.type !== 'Text' || child.modifiers.length) return false;
+  const props = child.props;
+  return (typeof props.content === 'string' || typeof props.contentThunk === 'function')
+    && Object.keys(props).length === 1;
+}
+
+function stackShell(axis, alignment, gap) {
   const element = acquireElement('div');
   element.style.display = 'flex';
-  element.style.flexDirection = 'row';
-  element.style.alignItems = alignmentToCSS(props.alignment, 'vertical');
-  element.style.gap = `${props.spacing ?? 8}px`;
-  element.appendChild(withStackAxis('horizontal', () => renderChildren(children)));
+  element.style.flexDirection = axis === 'horizontal' ? 'row' : 'column';
+  element.style.alignItems = alignment;
+  element.style.gap = gap;
   return element;
-});
+}
+
+function renderStack(axis, props, children) {
+  const alignment = alignmentToCSS(props.alignment, axis === 'horizontal' ? 'vertical' : 'horizontal');
+  const gap = String(props.spacing ?? 8) + 'px';
+  if (!document.defaultView || isHydrating() || !getOwner() || children.length < 2
+      || children.length > 32 || viewRenderers.get('Text') !== renderText || !children.every(isPlainText)) {
+    const element = stackShell(axis, alignment, gap);
+    element.appendChild(withStackAxis(axis, () => renderChildren(children)));
+    return element;
+  }
+
+  let shapes = stackTemplates.get(document);
+  if (!shapes) stackTemplates.set(document, shapes = {});
+  let shape = shapes[axis];
+  if (!shape || shape.count !== children.length || shape.alignment !== alignment || shape.gap !== gap) {
+    const shell = stackShell(axis, alignment, gap);
+    shell.dataset.view = axis === 'horizontal' ? 'HStack' : 'VStack';
+    for (let i = 0; i < children.length; i++) {
+      const span = acquireElement('span');
+      span.dataset.view = 'Text';
+      shell.appendChild(span);
+    }
+    shape = shapes[axis] = { count: children.length, alignment, gap, shell };
+  }
+  const element = shape.shell.cloneNode(true);
+  withStackAxis(axis, () => {
+    let span = element.firstElementChild;
+    for (const child of children) {
+      if (child.props.contentThunk) bindReactive(span, child);
+      else span.textContent = child.props.content;
+      span._descriptor = child;
+      span = span.nextElementSibling;
+    }
+  });
+  return element;
+}
+
+registerRenderer('VStack', (props, children) => renderStack('vertical', props, children));
+registerRenderer('HStack', (props, children) => renderStack('horizontal', props, children));
 
 // ZStack
 registerRenderer('ZStack', (props, children) => {
@@ -1331,10 +1369,10 @@ registerRenderer('Show', (props) => {
 // Return indices of retained rows that can stay in place (a longest
 // increasing subsequence of their previous positions). New rows have index
 // -1. Only reorders need this O(n log n) pass.
-function stationaryRows(entries, pinned) {
+function stationaryRows(entries, pinned, end) {
   const tails = [];
-  const previous = new Int32Array(entries.length);
-  for (let i = 0; i < entries.length; i++) {
+  const previous = new Int32Array(end);
+  for (let i = 0; i < end; i++) {
     const index = entries[i].index;
     if (index < 0) continue;
     // With insertBefore, keep the focused row attached. Rows crossing it
@@ -1356,74 +1394,132 @@ function stationaryRows(entries, pinned) {
 
 // For — reactive keyed list
 registerRenderer('For', (props) => {
-  const { each, render: renderRow, keyFn } = props;
   const wrapper = document.createElement('div');
   wrapper.style.display = 'contents';
+  return renderKeyedRows(wrapper, props);
+});
+
+// Internal renderers with a required parent tag (e.g. tbody) share For's
+// reconciliation and ownership without inserting an invalid div.
+export function renderKeyedRows(wrapper, props) {
+  const { each, render: renderRow, keyFn } = props;
 
   /** @type {Map<any, { node: Node, dispose: () => void, item: any, index: number }>} */
-  const rows = new Map();
+  let rows = new Map();
 
   createEffect(() => {
     const items = each() || [];
-    const seen = new Set();
+    const incoming = new Map();
 
     const initial = rows.size === 0;
+    const batch = typeof wrapper.replaceChildren === 'function' && !isHydrating();
+    const fragment = initial && batch && items.length > 1 ? document.createDocumentFragment() : null;
     const next = [];
+    let retained = 0;
     let lastIndex = -1;
     let reordered = false;
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      const key = keyFn(item, i);
-      if (seen.has(key)) {
-        console.warn('[For] duplicate key:', key, '— behavior undefined');
-        continue;
-      }
-      seen.add(key);
-
-      let entry = rows.get(key);
-      // Identity-aware: a new object with the same key (immutable update)
-      // remounts the row so its render closure captures the new item.
-      if (entry && entry.item !== item) {
-        entry.dispose();
-        if (entry.node && entry.node.parentNode) {
-          entry.node.parentNode.removeChild(entry.node);
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const key = keyFn(item, i);
+        if (incoming.has(key)) {
+          console.warn('[For] duplicate key:', key, '— behavior undefined');
+          continue;
         }
-        if (entry.node) releaseTree(entry.node);
-        rows.delete(key);
-        entry = null;
-      }
-      if (!entry) {
-        let dispose;
-        let node;
-        createRoot((d) => {
-          dispose = d;
-          node = untrack(() => render(renderRow(item, i)));
-        });
-        entry = { node, dispose, item, index: -1 };
-        rows.set(key, entry);
-      }
 
-      // Append in source order on first render, including the server DOM
-      // shim where prepending to an array would be quadratic.
-      if (initial) {
-        entry.index = i;
-        if (entry.node) wrapper.appendChild(entry.node);
-        continue;
+        let entry = rows.get(key);
+        // Identity-aware: a new object with the same key (immutable update)
+        // remounts the row so its render closure captures the new item.
+        if (entry && entry.item !== item) {
+          entry.dispose();
+          if (entry.node && entry.node.parentNode) {
+            entry.node.parentNode.removeChild(entry.node);
+          }
+          if (entry.node) releaseTree(entry.node);
+          rows.delete(key);
+          entry = null;
+        }
+        if (!entry) {
+          entry = { node: null, dispose: null, item, index: -1 };
+          incoming.set(key, entry);
+          createRoot((dispose) => {
+            entry.dispose = dispose;
+            entry.node = untrack(() => render(renderRow(item, i)));
+          });
+        } else {
+          incoming.set(key, entry);
+        }
+
+        // Append in source order on first render, including the server DOM
+        // shim where prepending to an array would be quadratic.
+        if (initial) {
+          entry.index = i;
+          if (entry.node) (fragment || wrapper).appendChild(entry.node);
+          continue;
+        }
+        if (entry.index >= 0) {
+          retained++;
+          if (entry.index < lastIndex) reordered = true;
+          lastIndex = entry.index;
+        }
+        next.push(entry);
       }
-      if (entry.index >= 0) {
-        if (entry.index < lastIndex) reordered = true;
-        lastIndex = entry.index;
+    } catch (error) {
+      // Independent row roots must not outlive a failed reconciliation.
+      for (const [key, entry] of incoming) {
+        if (rows.get(key) === entry) continue;
+        entry.dispose();
+        entry.node?.remove();
+        releaseTree(entry.node);
       }
-      next.push(entry);
+      throw error;
     }
 
-    if (initial) return;
-    for (const [key, entry] of rows) {
-      if (!seen.has(key)) {
-        entry.dispose();
-        removeNode(entry.node);
-        rows.delete(key);
+    if (initial) {
+      rows = incoming;
+      if (fragment) wrapper.appendChild(fragment);
+      return;
+    }
+
+    // Disjoint lists have no retained focus or selection. A lingering exit
+    // animation adds an extra child, so leave it and any transitions alone.
+    const previous = rows;
+    rows = incoming;
+    const removed = previous.size - retained;
+    let clear = batch && !retained && removed > 1 && wrapper.childNodes.length === removed;
+    if (clear) {
+      for (const entry of previous.values()) {
+        if (entry.node?.parentNode !== wrapper || hasRemovalTransition(entry.node)) {
+          clear = false;
+          break;
+        }
       }
+    }
+    if (clear) {
+      for (const entry of previous.values()) entry.dispose();
+      wrapper.textContent = '';
+      for (const entry of previous.values()) releaseTree(entry.node);
+    } else if (removed) {
+      for (const [key, entry] of previous) {
+        if (!incoming.has(key)) {
+          entry.dispose();
+          removeNode(entry.node);
+        }
+      }
+    }
+
+    // Insert a new suffix as a single DOM mutation. Leave retained nodes in
+    // place and use the normal anchor loop for any moves before the suffix.
+    let end = next.length;
+    if (batch && end > 1 && next[end - 1].index < 0 && next[end - 2].index < 0) {
+      const suffix = document.createDocumentFragment();
+      while (end && next[end - 1].index < 0) end--;
+      for (let i = end; i < next.length; i++) {
+        next[i].index = i;
+        suffix.appendChild(next[i].node);
+      }
+      wrapper.appendChild(suffix);
+      if (!end) return;
     }
 
     // Insert from the end so the following row is always a valid anchor.
@@ -1437,10 +1533,10 @@ registerRenderer('For', (props) => {
       const pinned = active && wrapper.contains(active)
         ? next.findIndex(entry => entry.index >= 0 && entry.node?.contains(active))
         : -1;
-      stable = stationaryRows(next, pinned);
+      stable = stationaryRows(next, pinned, end);
     }
-    let anchor = null;
-    for (let i = next.length - 1; i >= 0; i--) {
+    let anchor = next[end]?.node ?? null;
+    for (let i = end - 1; i >= 0; i--) {
       const entry = next[i];
       if (!entry.node) continue;
       if (entry.index < 0) {
@@ -1460,7 +1556,7 @@ registerRenderer('For', (props) => {
   });
 
   return wrapper;
-});
+}
 
 // ============================================================================
 // Helper Functions
