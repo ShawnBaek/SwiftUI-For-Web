@@ -170,6 +170,11 @@ async function main() {
   check(typeof pkg.main === 'string' && await exists(path.join(root, pkg.main)), `"main" does not point at a file: ${pkg.main}`);
   check(typeof pkg.types === 'string' && await exists(path.join(root, pkg.types)), `"types" does not point at a file: ${pkg.types}`);
 
+  // The public entry points must report the package version.
+  for (const [subpath, module] of [['.', loaded.get('.')], ['./core', loaded.get('./core')]]) {
+    check(module?.VERSION === pkg.version, `"${subpath}" VERSION (${module?.VERSION}) does not match package.json version (${pkg.version})`);
+  }
+
   // 2. Internals are not public API.
   check(!('./src/*' in pkg.exports), 'exports must not contain "./src/*"; internals belong under "./internal/*"');
   let srcResolved = false;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0 — 2026-12-12
+
+First tagged release of SwiftUI for Web. The API may change during 0.x
+development. Earlier checkouts used internal version numbers up to `3.1.0`.
+If you used one of those snapshots, see the [migration guide](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/migration.html).
+
+### Highlights
+
 - Add a keyed table adapter and local [JS Framework Benchmark results](Tests/Benchmark/RESULTS.md#js-framework-benchmark) alongside the list and animation tests.
 
 - Batch keyed list updates, reuse blank markup for plain text stacks, and
@@ -9,18 +17,17 @@
   [benchmark results](Tests/Benchmark/RESULTS.md).
 
 - Run `swift serve.swift 8000` or `npm run serve` for local development.
-  The Swift server replaces the Python script and listens on 127.0.0.1.
+  The Swift server listens on 127.0.0.1 and replaces the Python script.
 
 - Scoped environment objects on legacy views now leave siblings and explicit
   application defaults unchanged (#49).
 - Application builds can preserve unchanged outputs with `--incremental`.
   Bundles omit unused pure exports and support `--mangle` for literal constants
   (#41). Validation runs the Node and browser suites on source and release.
-- Docs (#53): 3.1 guides on the site (`docs/guides/`): static rendering,
-  islands and hydration, presentations, gestures and animation, reactivity
-  and layout, accessibility, the release build, and a 3.0 → 3.1 migration
-  guide. The landing page and the tutorials link them and show the version.
-- Playground (#53): `docs/playground/` edits code with a live preview in a
+- The [guides](docs/guides/) cover static rendering, islands and hydration,
+  presentations, gestures, animation, reactivity, layout, accessibility,
+  release builds and migration from earlier checkouts (#53).
+- The [Playground](docs/playground/) provides a live preview (#53) in a
   sandboxed iframe that imports the deployed `src/`, shows runtime and syntax
   errors with line numbers, has examples (including a `renderToString`
   preview, run in a Worker), and shares code through a gzip-compressed URL
@@ -30,11 +37,6 @@
   was created. `chainable()` copied only enumerable properties and dropped
   the development-build creation site, so the "created at" line appeared
   only for raw descriptors.
-
-## 3.1.0
-
-The first release of the 3.x line. It includes everything from the
-`3.0.0-alpha.1` and `3.0.0-alpha.2` prereleases.
 
 ### Breaking
 
@@ -201,7 +203,7 @@ Each entry includes its migration notes.
   Also fixed on the way: `Slider`'s minimum/maximum value labels render descriptor views (they
   rendered only legacy Views), and `SecureField({ onCommit })` keeps the
   callback from the options object. Rendered markup is unchanged; the server
-  snapshots didn't move. The package version is now `3.0.0-alpha.2`.
+  snapshots didn't move.
 - **BREAKING (3.0.0-alpha.1): performance internals left the main entry**
   (#47). The scheduler (`scheduleWork`, `schedulePostFlush`,
   `batchUpdates`, `endBatch`, `enqueueDOMWrite`, `getSchedulerStats`,
@@ -220,7 +222,6 @@ Each entry includes its migration notes.
   import { scheduleWork, SyncLane, acquireElement } from 'swiftui-for-web/performance';
   ```
 
-  The package version is now `3.0.0-alpha.1`.
 - **Breaking:** `swiftui-for-web/src/*` is no longer importable. Use the main
   entry, `./core`, or `./charts`. Stylesheets are at `swiftui-for-web/styles/*`.
   Any other module is reachable under `swiftui-for-web/internal/*`, which is
@@ -640,7 +641,7 @@ Each entry includes its migration notes.
 - `npm test` also runs the DOM-free `Tests/**` suites and the package checks.
   `npm run test:browser` runs `Tests/TestRunner.html` headless (#53).
 
-## 2.0.0-alpha.1
+### Earlier development snapshot (`2.0.0-alpha.1`)
 
 - Add SwiftUI-style `.onChange(of:initial:_:)` behavior.
 - Add `.searchable(text:placement:prompt:)` with two-way `Binding` updates.

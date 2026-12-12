@@ -3,7 +3,7 @@
  * A zero-dependency UI framework inspired by Apple's SwiftUI
  *
  * @module SwiftUI-For-Web/core
- * @version 3.1.0
+ * @version 0.1.0
  *
  * @example
  * // Import core only (smaller bundle, no Charts)
@@ -203,7 +203,7 @@ import {
 // =============================================================================
 // Version Info
 // =============================================================================
-const VERSION = '3.1.0';
+const VERSION = '0.1.0';
 
 
 
@@ -332,6 +332,6 @@ export {
   DocumentGroup,
 
   // Batching (the scheduler, element pool, event delegation and GPU-layer
-  // helpers moved to 'swiftui-for-web/performance' in 3.0)
+  // helpers are available from 'swiftui-for-web/performance')
   batch, flushSync
 };

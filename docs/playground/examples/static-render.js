@@ -7,7 +7,7 @@ import { renderToString } from 'swiftui-for-web/server';
 
 const ArticleCard = () =>
   VStack({ alignment: 'leading', spacing: 8 },
-    Text('Static rendering in 3.1')
+    Text('Static rendering in SwiftUI for Web')
       .font(Font.title2)
       .accessibilityHeading('h1'),
     Text('Crawlers and link previews see this markup without running JavaScript.')

@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/ShawnBaek/SwiftUI-For-Web/releases/tag/v0.1.0"><code>v0.1.0</code></a> ·
   <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/playground/">Playground</a> ·
   <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/">Guides</a> ·
   <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/">Examples</a> ·
@@ -246,7 +247,8 @@ First paint measures the empty table.
 
 </details>
 
-Tested December 12, 2026 with SwiftUI for Web 3.1.0 (`f40241d`), Svelte 5.42.1,
+Tested December 12, 2026 with SwiftUI for Web development commit
+[`f40241d`](https://github.com/ShawnBaek/SwiftUI-For-Web/tree/f40241d8b10131aefc8f4236408f4dc4f9124b9c), Svelte 5.42.1,
 React 19.2.0, Vue 3.5.39 and Vanilla JS.
 [Method and samples](Tests/Benchmark/RESULTS.md#js-framework-benchmark) ·
 [Reproduce the run](Tests/Benchmark/RESULTS.md#reproduce-the-upstream-run)
