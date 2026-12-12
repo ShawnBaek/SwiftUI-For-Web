@@ -1,11 +1,87 @@
 # Benchmark Results
 
-## In-place updates on the signal engine (2026-11-22, #53)
+## Mobile lab measurements (2026-12-12, #41 and #53)
+
+Five fresh Chrome 159 profiles per page and build on the same Mac. Values are
+medians. The baseline used the runtime and builder at `b8c143b` with the same
+workload. Both builds used `--bundle`. The local server ran with 100 ms
+emulated network latency, unlimited throughput, a 390 × 844 CSS pixel viewport
+at DPR 2 and 4× CPU slowdown. These are short lab visits. Assess [Core Web
+Vitals](https://web.dev/articles/vitals) using real visits at the 75th
+percentile, separately for mobile and desktop.
+
+| Page and interaction | LCP before → after | Click before → after | CLS before → after |
+|---|---:|---:|---:|
+| 1,000 scrollable rows, swap positions 2 and 999 | 704 → 412 ms | 56 → 16 ms | 0 → 0 |
+| TodoApp, toggle first item | 444 → 320 ms | 16 → 16 ms | 0 → 0 |
+
+The harness samples LCP before the first input, then sends one trusted click
+and checks that visible text changes. The click column uses the longest Event
+Timing duration for that interaction. Chrome quantizes durations and omits
+events under 16 ms, shown as `<16` when the median falls below the threshold.
+This single click cannot establish field INP. CLS uses the largest session
+window without recent input through 800 ms after the click.
+
+The first optimized list build measured 380 ms LCP. After adding focus
+preservation for moving rows, a second five-run sample measured 412 ms.
+The table reports the second sample. Click latency and CLS were unchanged.
+The difference between runs does not isolate the cost of focus preservation.
+
+Run from the repository root with Node 20.6+ and Chrome. Build the examples
+after any library build, which replaces `dist/`.
+
+```sh
+node scripts/build.js --entry Tests/Benchmark/interaction.html --bundle --out-dir dist/rows
+node scripts/build.js --entry Examples/TodoApp/index.html --bundle --out-dir dist/todo
+node scripts/cold-load.js --runs 5 --wait 1700 --vitals button dist/rows/
+node scripts/cold-load.js --runs 5 --wait 1550 --vitals '[data-view="For"] button' dist/todo/
+```
+
+## In-place updates compared with Svelte 5
+
+The optional reference uses the Svelte compiler and Vite from an existing
+Svelte project. It builds the local fixture in memory. No installation or
+network access is required for SwiftUI-For-Web. The same seeded data,
+layout, keyed identities and actions run through `updates.js`. Each adapter
+uses reactive labels and its own synchronous flush. The timer includes
+layout and excludes DOM correctness checks, page load and paint.
+
+```sh
+npm run build
+npm run bench -- --release
+npm run bench -- --svelte /absolute/path/to/svelte-project
+```
+
+Chrome 159 on the same Mac, without mobile emulation. Each value is the
+median of three runs in milliseconds. Each run reports the middle sorted
+sample (upper middle for ten iterations, five iterations for append).
+The baseline used the release library at `b8c143b` with this harness.
+The Svelte fixture was compiled with Svelte 5.56.6 and Vite 8.1.5.
+Compare the scale of each operation. Differences near 0.1 ms are too small
+to rank the frameworks reliably.
+
+| Operation | SwiftUI before | SwiftUI after | Svelte |
+|---|---:|---:|---:|
+| Create 1,000 rows | 39.5 | 20.0 | 12.8 |
+| Replace all 1,000 rows | 38.3 | 22.0 | 12.3 |
+| Update every tenth row | 1.2 | 1.3 | 1.1 |
+| Select one row | 0.7 | 0.9 | 0.6 |
+| Swap two rows | 9.3 | 0.6 | 0.7 |
+| Remove one row | 5.2 | 0.8 | 0.8 |
+| Append 1,000 to 1,000 rows | 34.0 | 17.6 | 13.2 |
+| Clear 1,000 rows | 4.0 | 3.6 | 1.0 |
+
+Reordering and removal now take about the same time in both implementations.
+Creation, replacement and disposal still cost more here, and the small
+selection and partial update timings rose slightly. The Svelte comparison
+covers these operations only. The lab page measurements above compare two
+versions of SwiftUI-For-Web.
+
+## Historical signal engine results (2026-11-22, #53)
 
 `Tests/Benchmark/updates.html` runs the js-framework-benchmark scenarios
 against one mounted app, driven by `State` writes and run to completion
-(`Scheduler.flushSync()` and a forced layout read). Nothing remounts, so
-these are the numbers to cite for update cost. Reproduce with
+(`Scheduler.flushSync()` and a forced layout read). The app stays mounted across scenarios. Run with
 `npm run bench` (headless Chrome, real time; no dependencies) or open the
 page in a browser.
 

@@ -19,18 +19,10 @@
  * )
  */
 
-import { chainable as sharedChainable } from '../../Core/Chainable.js';
-import {
-  createDescriptor,
-  addModifier,
-  setKey,
-  createModifier,
-  ModifierType
-} from '../../Core/ViewDescriptor.js';
+import { lazyChainable } from '../../Core/Chainable.js';
+import { createDescriptor } from '../../Core/ViewDescriptor.js';
 
-function chainable(descriptor) {
-  return sharedChainable(descriptor);
-}
+const chainable = lazyChainable();
 
 /**
  * ZStack - Layered stack layout (z-axis)

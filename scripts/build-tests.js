@@ -265,6 +265,8 @@ async function testBundle(tempRoot, fixtureRoot) {
     const out = path.join(tempRoot, `${example}-bundle`);
     run(['--entry', `Examples/${example}/index.html`, '--out-dir', out, '--bundle'], `${example} bundle build`);
     const emittedJS = (await filesUnder(out)).filter((file) => file.endsWith('.js')).map((file) => path.relative(out, file));
+    const code = await readFile(path.join(out, 'bundle.js'), 'utf8');
+    assert.match(code, /\bDEV_BUILD\s*=\s*false\b/, 'bundle keeps dev diagnostics enabled');
     assert.deepEqual(emittedJS, ['bundle.js'], `${example}: expected only bundle.js, got ${emittedJS.join(', ')}`);
     const html = await readFile(path.join(out, 'index.html'), 'utf8');
     const scripts = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((match) => match[1]);
@@ -398,6 +400,12 @@ async function main() {
     const appOut = path.join(tempRoot, 'hello-world');
     run(['--entry', 'Examples/HelloWorld/index.html', '--out-dir', appOut], 'entry build');
 
+    const dev = await readFile(path.join(appOut, 'src/Core/Dev.js'), 'utf8');
+    assert.match(dev, /\bDEV_BUILD\s*=\s*false\b/, 'app keeps dev diagnostics enabled');
+    const css = await readFile(path.join(appOut, 'src/styles/index.css'), 'utf8');
+    assert.doesNotMatch(css, /@import/, 'default stylesheet still requires a second fetch round');
+    assert.ok(css.includes('box-sizing:border-box') && css.indexOf('box-sizing:border-box') < css.indexOf('--color-blue:'),
+      'expected reset followed by base styles');
     const index = path.join(appOut, 'index.html');
     assert.ok(await exists(index), 'entry build did not produce index.html');
     const html = await readFile(index, 'utf8');

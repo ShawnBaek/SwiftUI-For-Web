@@ -15,14 +15,8 @@
  *   .bold()
  */
 
-import { chainable as sharedChainable } from '../Core/Chainable.js';
-import {
-  createDescriptor,
-  addModifier,
-  setKey,
-  createModifier,
-  ModifierType
-} from '../Core/ViewDescriptor.js';
+import { lazyChainable } from '../Core/Chainable.js';
+import { createDescriptor } from '../Core/ViewDescriptor.js';
 import { State } from '../Data/State.js';
 import { Binding } from '../Data/Binding.js';
 
@@ -68,9 +62,7 @@ const textModifiers = ({ withProps }) => ({
   accessibilityHeading: (level) => withProps({ headingLevel: HEADING_TAGS.has(level) ? level : null }),
 });
 
-function chainable(descriptor) {
-  return sharedChainable(descriptor, textModifiers);
-}
+const chainable = lazyChainable(textModifiers);
 
 /**
  * Text - Display text content

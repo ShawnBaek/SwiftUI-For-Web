@@ -10,6 +10,9 @@
  *   node scripts/run-browser-tests.js --bench      run the in-place update
  *                                                  benchmark (#53), real time
  *
+ *   Add --release after npm run build to benchmark dist/src.
+ *   Add --svelte <project> instead to compare an installed Svelte 5 + Vite.
+ *
  * Set BROWSER_BIN to choose the browser executable.
  */
 import { spawn } from 'node:child_process';
@@ -57,7 +60,7 @@ async function findBrowser() {
   return null;
 }
 
-function serve() {
+function serve(reference) {
   const server = createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -72,7 +75,13 @@ function serve() {
         response.end(renderToString(fixtures[fixture]().view));
         return;
       }
-      const file = path.join(root, pathname);
+      if (reference && pathname === '/Tests/Benchmark/swiftRows.js') {
+        response.writeHead(200, { 'Content-Type': types['.js'] });
+        response.end(reference.code);
+        return;
+      }
+      const release = bench && process.argv.includes('--release') && pathname.startsWith('/src/');
+      const file = path.join(root, release ? 'dist' : '', pathname);
       if (file !== root && !file.startsWith(root + path.sep)) throw new Error('outside root');
       const data = await readFile(file);
       response.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
@@ -154,7 +163,14 @@ async function main() {
     throw new Error(message);
   }
 
-  const server = await serve();
+  const index = process.argv.indexOf('--svelte');
+  if (index !== -1 && (!process.argv[index + 1] || process.argv.includes('--release'))) {
+    throw new Error('Use --bench --svelte <project> or --bench --release.');
+  }
+  const reference = bench && index !== -1
+    ? await (await import('../Tests/Benchmark/compile-svelte.js')).compileSvelte(process.argv[index + 1])
+    : null;
+  const server = await serve(reference);
   const profile = await mkdtemp(path.join(os.tmpdir(), 'swiftui-for-web-browser-'));
   try {
     const url = `http://127.0.0.1:${server.address().port}/${page}`;
@@ -163,7 +179,8 @@ async function main() {
       const json = dom.match(/<pre id="bench-output">([^<]*)<\/pre>/)?.[1];
       if (!json) throw new Error(`${page} rendered no results; open it in a browser to see the error.`);
       const results = JSON.parse(unescapeAttribute(json));
-      console.log(`In-place update benchmark (${path.basename(browser)}), medians in ms:`);
+      const label = reference ? 'Svelte ' + reference.version : process.argv.includes('--release') ? 'SwiftUI release' : 'SwiftUI source';
+      console.log(`In-place update benchmark (${label}, ${path.basename(browser)}), medians in ms:`);
       for (const r of results) console.log(`  ${r.name.padEnd(30)} ${r.median.toFixed(2).padStart(8)}  (min ${r.min.toFixed(2)}, max ${r.max.toFixed(2)}, ${r.iterations} runs)`);
       return;
     }

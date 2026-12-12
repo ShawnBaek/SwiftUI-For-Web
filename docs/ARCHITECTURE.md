@@ -42,6 +42,20 @@ re-runs only the effects that read it. There is no virtual DOM and no diffing.
 `For` keeps keyed rows, and `Show` swaps branches. Each row or branch has its
 own owner.
 
+**Modifier allocation.** Unmodified `Text`, `HStack`, `VStack` and `ZStack`
+descriptors share a frozen prototype. The first modifier access binds the
+methods to that descriptor through the usual `chainable` table. Keep the view
+itself when chaining. Spreading it or enumerating its own keys copies the
+descriptor data and omits the inherited methods.
+
+**Keyed lists.** The `For` renderer records each retained row's previous
+position. In-order edits only insert new nodes and remove departing ones.
+On a reorder, a longest increasing subsequence identifies rows that can
+remain attached. When `moveBefore` is unavailable, the subsequence must include
+the retained row containing focus so moving siblings preserves the selection.
+A different object with the same key still replaces its row
+so reactive closures capture the new item.
+
 ## 3. Invariants
 
 Each invariant applies to all code. Where the current code doesn't yet uphold

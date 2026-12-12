@@ -128,4 +128,36 @@ export function chainable(descriptor, extras = null) {
   return Object.freeze(chain);
 }
 
+// For views with a fixed set of methods, share accessors and only bind the
+// modifier closures if the caller actually uses one. Derive the names from
+// the same table as eager views. Keep bound methods stable when extracted.
+export function lazyChainable(extras = null) {
+  const bound = new WeakMap();
+  let prototype;
+  return descriptor => {
+    if (!prototype) {
+      prototype = Object.create(null);
+      const sample = chainable(descriptor, extras);
+      for (const name of Object.keys(sample)) {
+        if (name in descriptor) continue;
+        Object.defineProperty(prototype, name, {
+          enumerable: true,
+          get() {
+            let methods = bound.get(this);
+            if (!methods) {
+              methods = chainable(this, extras);
+              bound.set(this, methods);
+            }
+            return methods[name];
+          },
+        });
+      }
+      Object.freeze(prototype);
+    }
+    const view = Object.assign(Object.create(prototype), descriptor);
+    if (descriptor._source) Object.defineProperty(view, '_source', { value: descriptor._source });
+    return Object.freeze(view);
+  };
+}
+
 export default chainable;

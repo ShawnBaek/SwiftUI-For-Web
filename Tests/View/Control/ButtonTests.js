@@ -164,7 +164,9 @@ describe('Button', () => {
     it('should apply borderless style', () => {
       const button = Button('Click', () => {}).buttonStyle('borderless');
       const element = render(button);
-      expect(element.style.background).toBe('transparent');
+      // Chrome can serialize the transparent background shorthand as "none".
+      expect(element.style.backgroundColor).toBe('transparent');
+      expect(element.style.backgroundImage).toBe('none');
     });
 
     it('should return a new descriptor (immutable)', () => {
