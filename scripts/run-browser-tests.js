@@ -10,7 +10,7 @@
  *   node scripts/run-browser-tests.js --bench      run the in-place update
  *                                                  benchmark (#53), real time
  *
- *   Add --release after npm run build to benchmark dist/src.
+ *   Add --release after npm run build to test or benchmark dist/src.
  *   Add --svelte <project> instead to compare an installed Svelte 5 + Vite.
  *
  * Set BROWSER_BIN to choose the browser executable.
@@ -80,7 +80,7 @@ function serve(reference) {
         response.end(reference.code);
         return;
       }
-      const release = bench && process.argv.includes('--release') && pathname.startsWith('/src/');
+      const release = process.argv.includes('--release') && pathname.startsWith('/src/');
       const file = path.join(root, release ? 'dist' : '', pathname);
       if (file !== root && !file.startsWith(root + path.sep)) throw new Error('outside root');
       const data = await readFile(file);

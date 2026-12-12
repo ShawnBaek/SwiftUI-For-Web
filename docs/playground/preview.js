@@ -4,7 +4,7 @@
  * The frame is sandbox="allow-scripts" without allow-same-origin, so it has
  * an opaque origin: shared code can't read the Playground's storage or
  * reach its page. It imports the framework from the deployed src/ as
- * cross-origin module scripts (GitHub Pages and serve.py both send
+ * cross-origin module scripts (GitHub Pages and serve.swift both send
  * Access-Control-Allow-Origin: *). The harness (harness.js) reports back
  * with postMessage, tagged with a per-run token.
  */

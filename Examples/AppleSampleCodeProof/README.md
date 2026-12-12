@@ -24,7 +24,7 @@ list, four tables, references and the site footer.
 ```bash
 node Examples/AppleSampleCodeProof/render.mjs        # regenerate out/index.html
 node scripts/run-node-suites.js                      # runs Tests/Server/AppleSampleCodeProofTests.js
-python3 serve.py                                     # then open /Examples/AppleSampleCodeProof/out/index.html
+swift serve.swift                                     # then open /Examples/AppleSampleCodeProof/out/index.html
 ```
 
 ## What the test compares

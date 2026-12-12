@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Cold first-load check (#53). Optional and slow, so not part of validate.
- * Node built-ins and an installed Chromium-family browser only.
+ * Requires Node and a Chromium-family browser. Local serving uses Swift.
  *
- * Serves the repository with `serve.py` (the server the README tells people
+ * Serves the repository with `serve.swift` (the server the README tells people
  * to use), loads each page many times in headless Chrome with a fresh profile
  * each time, so nothing is cached, and counts the loads whose `#root` stayed
  * empty. It prints the console errors and failed requests it saw.
@@ -14,19 +14,17 @@
  * Add --vitals '<selector>' to sample a single click that changes visible
  * text, e.g. --vitals button dist/rows/. See Tests/Benchmark/RESULTS.md.
  *
- * Without --url it starts `python3 serve.py` on a free port. Pages default to
+ * Without --url it starts `swift serve.swift` on a free port. Pages default to
  * Examples/HelloWorld/, Examples/TestShowcase/ and Examples/Netflix/.
  * Set BROWSER_BIN to choose the browser executable.
  */
 import { prepareVitals, sampleClick, reportVitals } from './vitals.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { startServer } from './dev-server.js';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
   const at = args.indexOf(name);
@@ -60,28 +58,6 @@ async function findBrowser() {
     } catch { /* try the next one */ }
   }
   throw new Error('No Chromium-family browser found. Set BROWSER_BIN to its executable.');
-}
-
-function freePort() {
-  return new Promise((resolve) => {
-    const server = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function startServer() {
-  const port = await freePort();
-  const child = spawn('python3', ['serve.py', String(port)], { cwd: root, stdio: 'ignore' });
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch(`http://127.0.0.1:${port}/`);
-      return { child, url: `http://127.0.0.1:${port}/` };
-    } catch { await sleep(50); }
-  }
-  child.kill();
-  throw new Error('serve.py did not start');
 }
 
 /** One cold load over the DevTools protocol (--remote-debugging-pipe). */
