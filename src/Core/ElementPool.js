@@ -129,8 +129,9 @@ export function releaseElement(element) {
   // While pooling is suspended (static rendering), nothing is recycled.
   if (_suspended) return;
 
+  if (!_poolable.has(element)) return;
   const tag = element.tagName.toLowerCase();
-  if (!POOLABLE_TAGS.has(tag) || !_poolable.has(element)) return;
+  if (!POOLABLE_TAGS.has(tag)) return;
 
   let pool = _pools.get(tag);
   if (!pool) {
@@ -154,9 +155,16 @@ export function releaseTree(root) {
   if (!root || !root.tagName) return;
 
   // Release children first (bottom-up)
-  const children = root.children;
-  for (let i = children.length - 1; i >= 0; i--) {
-    releaseTree(children[i]);
+  if ('lastElementChild' in root) {
+    // Avoid materializing a live HTMLCollection for every leaf.
+    for (let child = root.lastElementChild; child;) {
+      const previous = child.previousElementSibling;
+      releaseTree(child);
+      child = previous;
+    }
+  } else {
+    const children = root.children;
+    for (let i = children.length - 1; i >= 0; i--) releaseTree(children[i]);
   }
 
   releaseElement(root);

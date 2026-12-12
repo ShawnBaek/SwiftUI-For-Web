@@ -20,9 +20,8 @@
  */
 
 import { lazyChainable } from '../../Core/Chainable.js';
-import { createDescriptor } from '../../Core/ViewDescriptor.js';
 
-const chainable = lazyChainable();
+const chainable = lazyChainable('HStack');
 
 /**
  * HStack - Horizontal stack layout
@@ -53,12 +52,14 @@ export function HStack(optionsOrChildren, ...children) {
   }
 
   // Flatten and filter children
-  actualChildren = actualChildren.flat().filter(c => c != null);
+  if (actualChildren.some(c => c == null || Array.isArray(c))) {
+    actualChildren = actualChildren.flat().filter(c => c != null);
+  }
 
-  return chainable(createDescriptor('HStack', {
+  return chainable({
     alignment: options.alignment ?? 'center',
     spacing: options.spacing ?? 8
-  }, actualChildren));
+  }, actualChildren);
 }
 
 export default HStack;

@@ -16,7 +16,6 @@
  */
 
 import { lazyChainable } from '../Core/Chainable.js';
-import { createDescriptor } from '../Core/ViewDescriptor.js';
 import { State } from '../Data/State.js';
 import { Binding } from '../Data/Binding.js';
 
@@ -62,7 +61,7 @@ const textModifiers = ({ withProps }) => ({
   accessibilityHeading: (level) => withProps({ headingLevel: HEADING_TAGS.has(level) ? level : null }),
 });
 
-const chainable = lazyChainable(textModifiers);
+const chainable = lazyChainable('Text', textModifiers);
 
 /**
  * Text - Display text content
@@ -79,14 +78,14 @@ export function Text(content) {
   // Reactive content: Renderer.render binds the thunk to textContent with
   // createEffect under the current owner. Eager content is set once.
   if (typeof content === 'function') {
-    return chainable(createDescriptor('Text', { contentThunk: content }));
+    return chainable({ contentThunk: content });
   }
   // A State or Binding passed directly subscribes like a thunk would (#52).
   if (content instanceof State || content instanceof Binding) {
     const source = content;
-    return chainable(createDescriptor('Text', { contentThunk: () => source.value }));
+    return chainable({ contentThunk: () => source.value });
   }
-  return chainable(createDescriptor('Text', { content: String(content) }));
+  return chainable({ content: String(content) });
 }
 
 export default Text;

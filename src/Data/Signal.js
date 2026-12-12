@@ -51,9 +51,10 @@ let untrackDepth = 0;
  *
  * @typedef {Object} Computation
  * @property {() => void}        execute
- * @property {Set<SignalNode>}   sources
- * @property {Function[]}        cleanups
- * @property {Computation[]}     children
+ * @property {Set<Computation>|null} source  First dependency observer set
+ * @property {Set<Set<Computation>>|null} sources  Additional dependencies
+ * @property {Function[]|null}   cleanups
+ * @property {Computation[]|null} children
  * @property {Computation|null}  owner
  * @property {boolean}           disposed
  * @property {number}            lane     scheduler priority
@@ -91,8 +92,7 @@ export function createSignal(initial, options) {
 
   const read = () => {
     if (currentComputation && untrackDepth === 0) {
-      node.observers.add(currentComputation);
-      currentComputation.sources.add(node);
+      subscribe(node.observers);
     }
     return node.value;
   };
@@ -164,8 +164,7 @@ export function createMemo(fn, options) {
 
   const read = () => {
     if (currentComputation && untrackDepth === 0) {
-      node.observers.add(currentComputation);
-      currentComputation.sources.add(node);
+      subscribe(node.observers);
     }
     return node.value;
   };
@@ -190,9 +189,10 @@ export function createMemo(fn, options) {
 function createComputation(fn, owner, options, pure) {
   const comp = {
     fn,
-    sources: new Set(),
-    cleanups: [],
-    children: [],
+    source: null,
+    sources: null,
+    cleanups: null,
+    children: null,
     owner,
     disposed: false,
     lane: (options && options.lane !== undefined) ? options.lane : DefaultLane,
@@ -225,7 +225,7 @@ function createComputation(fn, owner, options, pure) {
   };
 
   if (owner) {
-    owner.children.push(comp);
+    (owner.children ??= []).push(comp);
   }
   return comp;
 }
@@ -236,7 +236,7 @@ function createComputation(fn, owner, options, pure) {
  */
 function cleanupComputation(comp) {
   // User cleanups (registered via onCleanup)
-  if (comp.cleanups.length > 0) {
+  if (comp.cleanups) {
     for (let i = 0; i < comp.cleanups.length; i++) {
       try {
         comp.cleanups[i]();
@@ -244,20 +244,24 @@ function cleanupComputation(comp) {
         console.error('[Signal] cleanup threw:', e);
       }
     }
-    comp.cleanups.length = 0;
+    comp.cleanups = null;
   }
 
   // Children: dispose recursively
-  if (comp.children.length > 0) {
+  if (comp.children) {
     const kids = comp.children;
-    comp.children = [];
+    comp.children = null;
     for (let i = 0; i < kids.length; i++) disposeComputation(kids[i]);
   }
 
   // Source disconnect
-  if (comp.sources.size > 0) {
-    for (const sig of comp.sources) sig.observers.delete(comp);
-    comp.sources.clear();
+  if (comp.source) {
+    comp.source.delete(comp);
+    comp.source = null;
+  }
+  if (comp.sources) {
+    for (const observers of comp.sources) observers.delete(comp);
+    comp.sources = null;
   }
 }
 
@@ -317,7 +321,7 @@ export function batch(fn) {
  */
 export function onCleanup(fn) {
   if (currentOwner) {
-    currentOwner.cleanups.push(fn);
+    (currentOwner.cleanups ??= []).push(fn);
   }
 }
 
@@ -340,9 +344,10 @@ export function onCleanup(fn) {
 export function createRoot(fn) {
   const root = {
     fn: null,
-    sources: new Set(),
-    cleanups: [],
-    children: [],
+    source: null,
+    sources: null,
+    cleanups: null,
+    children: null,
     owner: null,
     disposed: false,
     lane: DefaultLane,
@@ -379,9 +384,10 @@ export function runWithContext(entries, fn) {
   const parent = currentOwner;
   const owner = {
     fn: null,
-    sources: new Set(),
-    cleanups: [],
-    children: [],
+    source: null,
+    sources: null,
+    cleanups: null,
+    children: null,
     owner: parent,
     disposed: false,
     lane: DefaultLane,
@@ -392,7 +398,7 @@ export function runWithContext(entries, fn) {
     // must not make the render look owned (getOwner() stays null).
     unowned: !parent || parent.unowned === true,
   };
-  if (parent) parent.children.push(owner);
+  if (parent) (parent.children ??= []).push(owner);
   return runWithOwner(owner, fn);
 }
 
@@ -457,11 +463,18 @@ export function runWithOwner(owner, fn) {
  */
 export function trackObservers(observers) {
   if (currentComputation && untrackDepth === 0) {
-    observers.add(currentComputation);
-    // Synthesize a SignalNode-shaped record for source-disconnect on cleanup.
-    // We only need an `observers` field; equals/value are unused.
-    currentComputation.sources.add(/** @type {SignalNode} */ ({ observers, equals: Object.is, value: undefined }));
+    subscribe(observers);
   }
+}
+
+// A text binding usually reads just one source. Track that set directly so
+// a single read needs neither a reverse Set nor a synthetic signal node.
+function subscribe(observers) {
+  const comp = currentComputation;
+  if (comp.source === observers) return;
+  observers.add(comp);
+  if (!comp.source) comp.source = observers;
+  else (comp.sources ??= new Set()).add(observers);
 }
 
 /**

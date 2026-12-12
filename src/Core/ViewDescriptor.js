@@ -29,6 +29,7 @@ import { DEV_BUILD } from './Dev.js';
  * @type {symbol}
  */
 export const VIEW_DESCRIPTOR = Symbol.for('swiftui.descriptor');
+const EMPTY = Object.freeze([]);
 
 /**
  * Create an immutable view descriptor
@@ -40,14 +41,22 @@ export const VIEW_DESCRIPTOR = Symbol.for('swiftui.descriptor');
  * @param {Array} modifiers - Modifier descriptors (will be frozen)
  * @returns {Object} Frozen view descriptor
  */
-export function createDescriptor(type, props = {}, children = [], key = null, modifiers = []) {
+export function createDescriptor(type, props = {}, children = EMPTY, key = null, modifiers = EMPTY) {
+  return createOwnedDescriptor(Object.prototype, type, { ...props },
+    children.filter(c => c != null), key, [...modifiers]);
+}
+
+// Only internal factories may hand over fresh props and normalized children.
+// Freeze them directly, with the modifier prototype already in place.
+export function createOwnedDescriptor(prototype, type, props, children = EMPTY, key = null, modifiers = EMPTY) {
   const descriptor = {
+    __proto__: prototype,
     $$typeof: VIEW_DESCRIPTOR,
     type,
-    props: Object.freeze({ ...props }),
-    children: Object.freeze(children.filter(c => c != null)),
+    props: Object.freeze(props),
+    children: children.length ? Object.freeze(children) : EMPTY,
     key,
-    modifiers: Object.freeze([...modifiers]),
+    modifiers: modifiers.length ? Object.freeze(modifiers) : EMPTY,
   };
 
   // Development builds remember where the view was created, so render

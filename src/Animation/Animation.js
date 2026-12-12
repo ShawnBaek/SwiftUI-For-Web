@@ -831,6 +831,15 @@ function transitionTargets(node, out = []) {
 /** Nodes waiting for their removal transition to finish. */
 const _lingering = new WeakSet();
 
+// A full list clear can detach all rows together only if none needs the
+// per-node transition path. Transparent wrappers may animate descendants.
+export function hasRemovalTransition(node) {
+  if (node.nodeType !== 1) return false;
+  return !!node._swiftuiTransition || _lingering.has(node)
+    || node.hasAttribute('data-modifier-layer') || node.hasAttribute('data-navigation-screen')
+    || node.style?.display === 'contents';
+}
+
 /**
  * Run the removal half of the `.transition` of the view(s) in `node`, then
  * call `finish` (which removes and releases the node). Returns false, and

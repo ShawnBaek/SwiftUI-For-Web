@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a keyed table adapter and local [JS Framework Benchmark results](Tests/Benchmark/RESULTS.md#js-framework-benchmark) alongside the list and animation tests.
+
+- Batch keyed list updates, reuse blank markup for plain text stacks, and
+  allocate reactive cleanup records only when needed. See the
+  [benchmark results](Tests/Benchmark/RESULTS.md).
+
 - Run `swift serve.swift 8000` or `npm run serve` for local development.
   The Swift server replaces the Python script and listens on 127.0.0.1.
 
