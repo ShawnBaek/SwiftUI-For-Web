@@ -8,7 +8,7 @@ class TodoViewModel extends ObservableObject {
   constructor() {
     super();
     this.published('todos', [
-      { id: 1, title: 'Read the 3.1 migration guide', done: true },
+      { id: 1, title: 'Read the migration guide', done: true },
       { id: 2, title: 'Try the Playground', done: false },
     ]);
     this.published('draft', '');

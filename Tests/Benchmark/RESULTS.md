@@ -9,8 +9,9 @@ to that revision. These are local results. The maintainers publish the
 [full framework comparison](https://krausest.github.io/js-framework-benchmark/) separately.
 
 All five implementations passed `isKeyed` for creation, removal and swapping.
-The submitted adapter uses [SwiftUI for Web 3.1.0 at `f40241d`](https://github.com/ShawnBaek/SwiftUI-For-Web/tree/f40241d8b10131aefc8f4236408f4dc4f9124b9c).
-It stores rows and labels in `State` and delegates row events. Custom renderers
+The submitted adapter uses [SwiftUI for Web at `f40241d`](https://github.com/ShawnBaek/SwiftUI-For-Web/tree/f40241d8b10131aefc8f4236408f4dc4f9124b9c).
+The recorded version `3.1.0-f40241d` identifies that development snapshot,
+which predates the first public tag, `v0.1.0`. The adapter stores rows and labels in `State` and delegates row events. Custom renderers
 supply the required table elements. `ForEach` handles row identity and cleanup.
 The other four apps are the upstream keyed implementations of Svelte 5.42.1,
 React Hooks 19.2.0, Vue 3.5.39 and Vanilla JS.

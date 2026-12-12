@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>What’s new in 3.1 · SwiftUI for Web 3.1</title>
-  <meta name="description" content="Overview of the 3.1.0 release and links to every guide.">
+  <title>What’s new in 0.1 · SwiftUI for Web 0.1</title>
+  <meta name="description" content="Overview of the 0.1.0 release and links to every guide.">
   <link rel="stylesheet" href="../../src/styles/index.css">
   <link rel="stylesheet" href="../assets/docs.css">
   <script>
@@ -20,7 +20,7 @@
   <header class="site-header">
     <div class="site-brand">
       <a class="site-logo" href="../../">SwiftUI for Web</a>
-      <span class="version-badge">3.1.0</span>
+      <span class="version-badge">0.1.0</span>
     </div>
     <nav class="site-nav" aria-label="Site">
       <a href="../">Tutorials</a>
@@ -31,9 +31,9 @@
   </header>
   <div class="layout">
     <nav class="guide-nav" aria-labelledby="guide-nav-title">
-      <h2 id="guide-nav-title">3.1 guides</h2>
+      <h2 id="guide-nav-title">0.1 guides</h2>
       <ol>
-        <li><a href="./" aria-current="page">What’s new in 3.1</a></li>
+        <li><a href="./" aria-current="page">What’s new in 0.1</a></li>
         <li><a href="static-rendering.html">Static rendering for SEO</a></li>
         <li><a href="islands.html">Islands and hydration</a></li>
         <li><a href="presentations.html">Presentations</a></li>
@@ -41,16 +41,14 @@
         <li><a href="reactivity-layout.html">Reactivity and layout</a></li>
         <li><a href="accessibility.html">Accessibility</a></li>
         <li><a href="build.html">Release build</a></li>
-        <li><a href="migration.html">Migrating from 3.0</a></li>
+        <li><a href="migration.html">Migration guide</a></li>
       </ol>
     </nav>
     <main id="main">
 
-<h1>What’s new in 3.1.0</h1>
-<p class="lead">3.1.0 is the first release of the 3.x line, and includes everything from the
-<code>3.0.0-alpha.1</code> and <code>3.0.0-alpha.2</code> prereleases. Every built-in view is now a
-descriptor with one shared modifier table, the same views render to HTML on a server, and the
-framework behaves closer to SwiftUI in gestures, transitions, presentations and accessibility.</p>
+<h1>What’s new in 0.1.0</h1>
+<p class="lead">SwiftUI for Web 0.1.0 is the first tagged release. Build interactive views in plain JavaScript,
+render them to HTML on the server and reuse the same elements in the browser. The API may change during 0.x development.</p>
 
 <p>Try any of it in the <a href="../playground/">Playground</a>: every runnable sample in these guides
 has an <strong>Open in Playground</strong> button.</p>
@@ -63,7 +61,7 @@ has an <strong>Open in Playground</strong> button.</p>
   <a class="card" href="reactivity-layout.html"><strong>Reactivity and layout</strong><span>Reactive <code>ForEach</code>, <code>Show</code>, ordered modifiers, <code>frame(alignment:)</code>, lazy stacks.</span></a>
   <a class="card" href="accessibility.html"><strong>Accessibility</strong><span>Native controls and WAI-ARIA patterns with keyboard support.</span></a>
   <a class="card" href="build.html"><strong>Release build</strong><span><code>node scripts/build.js</code> with <code>--bundle</code>, <code>--hash</code>, <code>--no-minify</code>.</span></a>
-  <a class="card" href="migration.html"><strong>Migrating from 3.0</strong><span>Removed <code>*View</code> classes and <code>extend*</code> helpers, <code>/performance</code>, Chart changes.</span></a>
+  <a class="card" href="migration.html"><strong>Migration guide</strong><span>Removed <code>*View</code> classes and <code>extend*</code> helpers, <code>/performance</code>, Chart changes.</span></a>
 </div>
 
 <h2>Highlights</h2>
@@ -88,7 +86,7 @@ has an <strong>Open in Playground</strong> button.</p>
 </ul>
 
 <h2>A first taste</h2>
-<p>This counter uses the 3.1 reactivity rules: pass the <code>State</code> itself, or a function for derived text.</p>
+<p>Pass the <code>State</code> itself for live text, or a function for derived text.</p>
 <div class="sample"><pre data-lang="js" data-run><code>import { App, VStack, Text, Button, State, Font } from 'swiftui-for-web';
 
 const count = new State(0);
@@ -110,7 +108,7 @@ App(() =&gt;
     </main>
   </div>
   <footer class="site-footer">
-    SwiftUI for Web 3.1.0 · MIT License · <a href="https://github.com/ShawnBaek/SwiftUI-For-Web/blob/main/CHANGELOG.md">CHANGELOG</a>
+    SwiftUI for Web 0.1.0 · MIT License · <a href="https://github.com/ShawnBaek/SwiftUI-For-Web/blob/main/CHANGELOG.md">CHANGELOG</a>
   </footer>
 </body>
 </html>

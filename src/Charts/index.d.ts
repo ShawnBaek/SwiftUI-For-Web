@@ -3,7 +3,7 @@
  * Declarative charting library matching Apple's Swift Charts API
  *
  * @module swiftui-for-web/charts
- * @version 3.1.0
+ * @version 0.1.0
  */
 
 import { View, Color, State, Binding } from '../index.js';
