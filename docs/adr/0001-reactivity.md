@@ -40,7 +40,7 @@ get wrong, for example `Text(count.value)` silently never updating.
 
 ## Consequences
 
-- The [README](../../README.md#write-a-counter) covers the run-once body, keyed lists, and state ownership.
+- The [README](../../README.md#architecture) covers the run-once body, keyed lists, and state ownership.
 - The divergence from a re-evaluated `body` stays a documented exception in ARCHITECTURE §5.
 - A modifier given a `State` without a reactive owner applies once and logs the existing unowned-render warning, the same as a `Text` thunk does.
 - When its value changes, a State-driven modifier first restores the style properties and attributes its previous value wrote, so nothing stale is left behind.

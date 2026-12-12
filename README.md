@@ -1,17 +1,143 @@
-# SwiftUI-For-Web
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/wordmark-dark.png">
+    <img src="docs/images/readme/wordmark.png" width="936" alt="SwiftUI for Web">
+  </picture>
+</p>
 
-Build browser interfaces in JavaScript with SwiftUI-style views, modifiers,
-and state. The framework runs as native ES modules with no runtime dependencies.
-You can develop without installing packages or running a build.
+<p align="center">
+  <strong>Build for the web with the SwiftUI patterns you already know.</strong><br>
+  Plain JavaScript. No dependencies to install. No build step.
+</p>
 
-[Playground](https://shawnbaek.github.io/SwiftUI-For-Web/docs/playground/) ·
-[Examples](https://shawnbaek.github.io/SwiftUI-For-Web/docs/) ·
-[Guides](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/) ·
-[Changelog](CHANGELOG.md)
+<p align="center">
+  <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/playground/">Playground</a> ·
+  <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/">Guides</a> ·
+  <a href="https://shawnbaek.github.io/SwiftUI-For-Web/docs/">Examples</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#benchmarks">Benchmarks</a>
+</p>
 
-## Run an example
+## Built with SwiftUI for Web
 
-Run these commands with Git and Swift 6 installed.
+| [![NativeMobile website](docs/images/readme/native.png)](https://nativemobile.org/) | [![ShadowTeep website](docs/images/readme/shadow.png)](https://shadowteep.com/) | [![Apple Sample Code website](docs/images/readme/apple.png)](https://applesamplecode.com/) |
+|:---|:---|:---|
+| [NativeMobile](https://nativemobile.org/)<br>Interview prep for mobile engineers | [ShadowTeep](https://shadowteep.com/)<br>English shadowing practice | [Apple Sample Code](https://applesamplecode.com/)<br>Interactive sample explorer |
+
+## Try a counter
+
+[Open in the playground](https://shawnbaek.github.io/SwiftUI-For-Web/docs/playground/#code=gz.H4sIAAAAAAAAEy3NwQrCMBAE0Hu-YsBDEkyL91BBb54V7zWkUDTZkm6sUPrv1sbjLLNv-jBQYsw4DYPBOTNTNLhyy97g5j9scF-Te2JBlyhAjlPfce6rjlI1-Ye0QjiKI8NRjowG0U8FUAdtxeoqpdEc_44S2Fy11bVZY1lV8hJd8sFHlgblZS5o_W5f2e_3FosWWtfhd1Ryl4hYavsFwduQ6MQAAAA) and click **Increment** to update the count.
+
+```js
+import { App, Button, State, Text, VStack } from 'swiftui-for-web';
+
+const count = new State(0);
+App(() => VStack(
+  Text(count),
+  Button('Increment', () => { count.value++; })
+)).mount('#root');
+```
+
+### Agent-friendly by design
+
+Give your coding agent the counter and one instruction.
+
+> Add a Reset button below Increment. Reuse the existing count state.
+
+The view, state, and actions live in one file. [Try the edited counter](https://shawnbaek.github.io/SwiftUI-For-Web/docs/playground/#code=gz.H4sIAAAAAAAAE3WOMQvCMBCF9_yKA4ckNC3dQwXdXFXca7hC0SQlvVih9L-bNi4Oju_xve-ut4MPBDMchkHBMRJ5p-BCLaGCK75JwS0l84AFuuAt8HHqO4p92flQTnjnmjHj3UhgfHQEDTicskDUUrPkFUJCs_96BIPNKzZcqhTzVcFPzgS06IgryJM5S6tX-4xYFBqWn8EZR_wDpz_qFWdSVnatBd8F74lL_QEj411b8wAAAA)
+and click **Reset** to return to zero.
+For larger edits, point the agent to the [API types](src/index.d.ts),
+[examples](Examples/), and [project conventions](AGENTS.md).
+
+## Architecture
+
+**What has to run again when the count changes?** The counter builds its stack
+and button once. The renderer installs a small function, called an *effect*,
+that reads the count and writes to a single span. The next click runs that
+effect again. The stack and button stay in place.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/architecture-dark.png">
+  <img src="docs/images/readme/architecture.png" width="936" alt="Mount turns a view into a frozen descriptor, renders it and binds the span. A click updates State and schedules the text effect. Unmount disposes the root and releases the DOM tree.">
+</picture>
+
+### How does one click reach the DOM?
+
+1. **Mount and subscribe.** [`mount`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/SignalRenderer.js#L48-L100) creates a root that owns the view’s effects. The view factory returns [frozen descriptors](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/ViewDescriptor.js#L44-L72). The renderer selects a builder by view type, applies modifiers in order and [binds the text](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L232-L265). Reading `count.value` inside the effect registers it as an observer.
+2. **Batch writes.** The [delegated click handler](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/EventDelegate.js#L189-L217) opens a batch. A [changed value](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Data/State.js#L60-L81) signals its [observers](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Data/Signal.js#L487-L495). The scheduler queues each callback once. When the outermost batch closes, [`endBatch()`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Scheduler.js#L147-L159) flushes the counter update.
+3. **Release resources.** [`app.unmount()`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/App/App.js#L158-L174) stops event delegation for its host and disposes the root. Cleanup [disconnects observers](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Data/Signal.js#L237-L275) and [releases elements](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/ElementPool.js#L121-L171). Only eligible elements go back into the pool.
+
+**Try it.** Replace the button in the counter with the following line.
+
+```js
+Button('Add two', () => { count.value++; count.value++; })
+```
+
+In a Chrome check, one click took the counter from 0 to 2. The text effect
+ran once after the click, the view factory ran once in total, and the original
+span and button stayed mounted.
+
+The trade-off is explicit tracking. `Text(count)` stays live. Use
+`Text(() => 'Count ' + count.value)` for derived text. `Text(count.value)`
+takes a snapshot. A `State` created inside the factory belongs to that instance.
+The example’s module-level `count` is shared.
+
+### What changes at 10,000 rows?
+
+A [reactive `ForEach`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/View/List/ForEach.js#L86-L97) tracks two kinds of
+change. A row can subscribe to its own label, while the list watches the
+collection for inserts, removals and moves.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/keyed-rows-dark.png">
+  <img src="docs/images/readme/keyed-rows.png" width="936" alt="A B C D becomes B C D A. A moves from index 0 to 3. B, C and D shift left without moving their DOM nodes. All four nodes are reused.">
+</picture>
+
+Every row gets a new index, but only A moves. Moving A from the start to
+the end shifts B, C and D one position to the left without detaching them.
+
+Read the **original index** under each row in the new order. B, C, D and A
+started at positions `[1, 2, 3, 0]`. The longest increasing subsequence,
+`[1, 2, 3]`, tells the renderer it can leave B, C and D in place. In Chrome,
+we verified that the renderer reused all four DOM nodes and moved only A.
+
+| Change | Work the renderer performs |
+|---|---|
+| Edit a label stored in `State` | Run the label’s subscribers. The collection can stay untouched. |
+| Append rows | Scan the collection, reuse existing entries and batch a new suffix into a document fragment when possible. |
+| Reorder existing objects | Keep an O(n) key map. Only reorders need the [O(n log n) subsequence pass](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L1372-L1393). |
+| Replace an object with the same key | [Rebuild that row](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L1430-L1451) so its event handlers and effects capture the new item. |
+| Clear the list | Dispose each row’s effects. [Bulk removal](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L1484-L1509) is possible when no rows remain and no exit transitions need the old nodes. |
+
+The [10,000-row benchmark](#benchmarks) builds the full table. The keyed map
+saves work on later edits, but the first render still allocates an owner and
+DOM nodes for each row. Bulk removal also leaves per-row cleanup.
+
+<details>
+<summary>How do scheduling, focus and failures affect correctness?</summary>
+
+- **Scheduling.** The [scheduler](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Scheduler.js#L102-L130) can raise the priority of pending work. A synchronous flush drains sync, discrete and default work. Transition work uses animation frames and idle work gets a separate queue.
+- **Failure isolation.** A [throwing callback](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Scheduler.js#L188-L197) is reported while other scheduled callbacks continue. A [100-pass guard](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Scheduler.js#L239-L284) stops a runaway synchronous flush. If building a row fails, the list [disposes newly created roots](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L1467-L1476) before rethrowing.
+- **Keyboard focus.** The [move loop](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Renderer.js#L1525-L1550) uses `moveBefore` when available. On older browsers it keeps the focused row attached and moves its siblings around it.
+
+</details>
+
+<details>
+<summary>How does a server-rendered page become interactive?</summary>
+
+1. **Render in Node.** [`renderToString`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Server/renderToString.js#L49-L65) runs the renderer against a DOM shim, serializes HTML and disposes the temporary owner.
+2. **Adopt in the browser.** `mount(host, { mode: 'adopt' })` [claims matching elements](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/Hydration.js#L1-L25) while rendering. Listeners and effects bind directly to those elements. A mismatch creates fresh elements where needed. [Development builds](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/Core/SignalRenderer.js#L161-L198) report the first markup difference.
+3. **Defer optional sections.** [`whenVisible`](https://github.com/ShawnBaek/SwiftUI-For-Web/blob/f40241d8b10131aefc8f4236408f4dc4f9124b9c/src/App/whenVisible.js#L16-L46) can load an interactive section near the viewport. It defaults to a 200 px margin and loads immediately if `IntersectionObserver` is unavailable.
+
+</details>
+
+[Architecture and invariants](docs/ARCHITECTURE.md) ·
+[Reactivity design](docs/adr/0001-reactivity.md) ·
+[Hydration and islands](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/islands.html)
+
+## Run locally
+
+With Git and Swift 6 installed, run the following commands.
 
 ```sh
 git clone https://github.com/ShawnBaek/SwiftUI-For-Web
@@ -19,20 +145,17 @@ cd SwiftUI-For-Web
 swift serve.swift 8000
 ```
 
-Open [Counter](http://127.0.0.1:8000/Examples/Counter/). Swift runs the local
-server only. `npm run serve` starts the same server. You can deploy the
-files to any static host.
+Open [Counter](http://127.0.0.1:8000/Examples/Counter/). Swift serves the files
+locally. The browser runs JavaScript. You can also use any static HTTP server.
+Try the [Todo app](Examples/TodoApp/) for bindings and filtered lists or
+[Charts](Examples/Charts/) for data visualization.
 
-The [Todo app](Examples/TodoApp/) shows two-way bindings and filtered lists.
-See [Charts](Examples/Charts/) for data visualization and
-[AppleSampleCodeProof](Examples/AppleSampleCodeProof/) for static rendering
-and hydration.
+<details>
+<summary>Run the playground counter in a single HTML file</summary>
 
-## Write a counter
-
-Save this as `counter.html` in the repository root and open
-[127.0.0.1:8000/counter.html](http://127.0.0.1:8000/counter.html) with the
-server running.
+The playground resolves `swiftui-for-web` for you. Locally, import the module
+by path. Save this as `counter.html` in the repository root and open
+[the local page](http://127.0.0.1:8000/counter.html).
 
 ```html
 <!doctype html>
@@ -46,97 +169,126 @@ server running.
     import { App, Button, State, Text, VStack } from './src/index.js';
 
     const count = new State(0);
-
-    App(() => VStack({ spacing: 12 },
-      Text(() => `Count: ${count.value}`),
+    App(() => VStack(
+      Text(count),
       Button('Increment', () => { count.value++; })
-    ).padding(24)).mount('#root');
+    )).mount('#root');
   </script>
 </html>
 ```
 
-The view body runs once at mount. Clicking **Increment** updates the text
-through the function that reads `count.value`. The rest of the view stays in place.
+</details>
 
-| Use | Result |
-|---|---|
-| `Text(count)` | Follows the current value of a `State` or `Binding`. |
-| `Text(count.value)` | Captures the value when the view is created. |
-| `TextField('Name', name.binding)` | Reads and writes a string state. |
-| `ForEach(items, { id: 'id' }, row => Text(row.title))` | Updates a keyed list when `items` is a `State` or `Binding`. |
+<details>
+<summary>Deploy a static site or pre-render HTML</summary>
 
-Create `State` inside a view factory for each instance, or at module scope
-to share it. Use `Show` for conditional content and `ForEach` for lists.
-See the [reactivity design](docs/adr/0001-reactivity.md).
-
-For a reactive list, keep the same item objects when reordering. Replacing
-an object with a new one under the same key recreates that row. See the
-[reactivity guide](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/reactivity-layout.html).
-
-## Build for production
-
-The optional Node.js build starts from an HTML page with an external module
-script. Use named imports to let the builder omit unused framework modules.
+Deploy the files directly to a static host. For a smaller release, the
+[optional Node.js build](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/build.html)
+bundles the modules you use and adds content hashes to asset names.
 
 ```sh
 node scripts/build.js --entry Examples/Counter/index.html --out-dir dist/counter --bundle --hash
 ```
 
-Serve `dist/counter/` as the site root. The builder combines static imports,
-splits dynamic imports into separate files, and adds content hashes to asset
-names. Add `--incremental` to preserve unchanged output files on rebuild.
-See `build-report.json` for sizes and the
-[build guide](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/build.html)
-for options and limitations.
+Serve `dist/counter/` as the site root. Check `build-report.json` for sizes.
 
-For pages that need HTML before JavaScript loads, use
+For content that should appear before JavaScript loads, use
 [`renderDocument` or `renderToString`](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/static-rendering.html)
 in Node. On the client, `mount(host, { mode: 'adopt' })` reuses matching
-server-rendered elements. You can also [activate individual sections](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/islands.html)
-as they approach the viewport.
+elements. You can also [activate individual sections](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/islands.html)
+as they approach the viewport. See the [sample explorer demo](Examples/AppleSampleCodeProof/).
 
-## Performance and tests
+</details>
 
-We ran the [JS Framework Benchmark](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
-keyed table locally in Chrome 159. Both implementations passed `isKeyed`.
-Times are medians in milliseconds, including rendering. These measurements
-are separate from the [published results](https://krausest.github.io/js-framework-benchmark/).
+## Benchmarks
 
-| Operation (ms) | CPU slowdown | SwiftUI-For-Web | Svelte 5.42.1 |
+### JS Framework Benchmark
+
+We ran all 15 [upstream metrics](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
+locally on an Apple M1 Pro in headless Chrome 159. All five apps passed the
+keyed checks. These results are from our machine. See the maintainers’
+[full public results](https://krausest.github.io/js-framework-benchmark/) and
+[our submission](https://github.com/krausest/js-framework-benchmark/pull/2187).
+
+SwiftUI for Web updated every tenth row in 26.7 ms and selected a row in
+11.8 ms. Svelte took 29.5 and 14.4 ms respectively. Creating 10,000 rows
+took 443.0 ms with SwiftUI for Web and 396.7 ms with Svelte.
+
+Times include rendering. Lower is faster. Each cell is the median of 15 runs
+or 25 for selection. Compare within each row at the indicated CPU slowdown.
+
+| Operation (ms) | CPU slowdown | SwiftUI for Web | Svelte | React Hooks | Vue | Vanilla JS |
+|---|---:|---:|---:|---:|---:|---:|
+| Create 1,000 rows | 1× | 39.0 | 35.4 | 41.4 | 38.5 | 31.5 |
+| Replace all 1,000 rows | 1× | 45.6 | 40.2 | 48.4 | 42.0 | 35.0 |
+| Update every tenth row | 4× | 26.7 | 29.5 | 32.8 | 36.9 | 21.5 |
+| Select a row | 4× | 11.8 | 14.4 | 15.1 | 11.7 | 9.2 |
+| Swap rows 2 and 999 | 4× | 35.5 | 35.2 | 180.5 | 38.5 | 32.4 |
+| Remove one row | 2× | 23.2 | 21.8 | 26.4 | 23.5 | 20.3 |
+| Create 10,000 rows | 1× | 443.0 | 396.7 | 567.3 | 438.7 | 371.2 |
+| Append 1,000 rows | 1× | 44.6 | 38.7 | 46.6 | 41.6 | 36.9 |
+| Clear 1,000 rows | 4× | 30.4 | 19.7 | 28.0 | 23.0 | 15.7 |
+
+<details>
+<summary>Memory, transfer size and first paint</summary>
+
+| Metric | SwiftUI for Web | Svelte | React Hooks | Vue | Vanilla JS |
+|---|---:|---:|---:|---:|---:|
+| Ready memory (MiB) | 0.96 | 0.68 | 1.19 | 0.82 | 0.58 |
+| Memory after 1,000 rows (MiB) | 3.51 | 2.86 | 4.39 | 3.91 | 1.87 |
+| Memory after five create/clear cycles (MiB) | 1.74 | 0.85 | 1.97 | 1.20 | 0.66 |
+| Uncompressed transfer (KiB) | 135.7 | 26.6 | 190.3 | 64.3 | 11.3 |
+| Brotli transfer (KiB) | 30.6 | 9.7 | 51.4 | 23.3 | 2.5 |
+| First paint (ms) | 83.9 | 105.0 | 410.0 | 175.4 | 99.9 |
+
+One sample per cell. Transfer sizes exclude shared CSS and HTTP headers.
+First paint measures the empty table.
+
+</details>
+
+Tested December 12, 2026 with SwiftUI for Web 3.1.0 (`f40241d`), Svelte 5.42.1,
+React 19.2.0, Vue 3.5.39 and Vanilla JS.
+[Method and samples](Tests/Benchmark/RESULTS.md#js-framework-benchmark) ·
+[Reproduce the run](Tests/Benchmark/RESULTS.md#reproduce-the-upstream-run)
+
+### Animation
+
+With 1,000 dots fading out, SwiftUI for Web recorded a median of 58.8 callbacks
+per second and Svelte recorded 53.6. For a continuous opacity
+wave, both reached 60 callbacks per second at 1,000 dots. Svelte spent less
+time writing state and flushing updates.
+
+| Animation | Dots | SwiftUI for Web | Svelte |
 |---|---:|---:|---:|
-| Create 1,000 rows | 1× | 42.9 | 38.3 |
-| Replace 1,000 rows | 1× | 50.0 | 43.9 |
-| Swap rows 2 and 999 | 4× | 39.5 | 38.9 |
-| Create 10,000 rows | 1× | 429.6 | 431.2 |
-| Append 1,000 to 1,000 rows | 1× | 47.2 | 41.0 |
-| Clear 1,000 rows | 4× | 31.0 | 21.3 |
+| Fade out (callbacks/s) | 100 | 60.0 | 60.0 |
+| Fade out (callbacks/s) | 1,000 | 58.8 | 53.6 |
+| Opacity wave (ms per update) | 100 | 0.60 | 0.25 |
+| Opacity wave (ms per update) | 1,000 | 2.25 | 1.40 |
+| Opacity wave (ms per update) | 2,500 | 5.35 | 3.27 |
 
-The [full report](Tests/Benchmark/RESULTS.md#js-framework-benchmark) covers
-all nine operations, memory, page size, first paint and reproduction steps.
+These are separate [local animation tests](Tests/Benchmark/RESULTS.md#animation-comparison).
+Each value is a median across six runs. Callback timing measures how often
+the browser scheduled JavaScript. Displayed frame rates can differ.
 
-Our separate [three-cell list test](Tests/Benchmark/RESULTS.md#keyed-list-updates-2026-12-12)
-measures state changes through layout and excludes paint. The time to create
-1,000 rows fell from 19.8 to 15.5 ms in that test. With mobile emulation,
-median LCP fell from 408 to 380 ms, CLS stayed at zero and swap click latency
-rose from 16 to 24 ms. See the [mobile measurements](Tests/Benchmark/RESULTS.md#mobile-cold-loads-2026-12-12)
-and [animation checks](Tests/Benchmark/RESULTS.md#animation-checks-2026-12-12).
+### Mobile loading
 
-Run the checks with Node.js 20.6+ and a Chromium-based browser.
+In a [mobile lab test](Tests/Benchmark/RESULTS.md#mobile-cold-loads-2026-12-12)
+on a 1,000-row page, median LCP fell from 408 to 380 ms and CLS stayed at zero.
+Swap click latency rose from 16 to 24 ms. The test used five cold loads per
+build and one click per visit, too few to estimate field INP.
+
+## Contributing
+
+Read the [project conventions](AGENTS.md), [testing guide](docs/TESTING.md),
+[roadmap](docs/ROADMAP.md) and [changelog](CHANGELOG.md). To check a change
+with Node.js 20.6+ and a Chromium-based browser, run
 
 ```sh
 npm run validate
 npm run bench -- --release
 ```
 
-`validate` tests the source and the library built in `dist/`, then checks
-the gzip size budget. It replaces any existing `dist/` contents.
-`npm run bench -- --release` runs the three-cell test against that build.
-The [upstream runner](Tests/Benchmark/RESULTS.md#reproduce-the-upstream-run) has separate setup steps.
-
-## Contributing
-
-Read the [contribution guidelines](AGENTS.md), [architecture](docs/ARCHITECTURE.md),
-and [testing guide](docs/TESTING.md). See the [roadmap](docs/ROADMAP.md)
-for planned work.
+`validate` replaces `dist/`, tests the source and release builds, and checks the
+gzip size budget. The second command runs the [three-cell list test](Tests/Benchmark/RESULTS.md#keyed-list-updates-2026-12-12).
 
 [MIT license](LICENSE) © Shawn Baek
