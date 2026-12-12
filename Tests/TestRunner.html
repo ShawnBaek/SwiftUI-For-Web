@@ -33,7 +33,7 @@
 
   <div class="instructions">
     <p>Open the browser console to see test output.</p>
-    <p style="margin-top: 8px;">Run with: <code>python3 serve.py 8000</code></p>
+    <p style="margin-top: 8px;">Run the full suite with <code>npm run test:browser</code> for server-rendered fixtures.</p>
   </div>
 
   <!-- Test results will be rendered here -->
@@ -133,6 +133,7 @@
     import './Layout/StackTests.js';
     import './App/AppTests.js';
     import './App/HydrationTests.js';
+    import './App/InteractionTests.js';
     import './Data/SignalTests.js';
     import './Data/StateTests.js';
     import './Data/ObservableObjectTests.js';
