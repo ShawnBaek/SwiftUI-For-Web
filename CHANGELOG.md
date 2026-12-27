@@ -6,6 +6,12 @@
   looks up its pool once instead of reading its tag, and only elements with a
   pooled tag are tracked (#89). See the
   [measurements](Tests/Benchmark/RESULTS.md#clearing-keyed-lists-2026-12-27).
+- `build.js --prerender` renders the page's mounted views once at build time
+  and writes their HTML into `index.html` (#85). `mount(host)` adopts that
+  markup, so the app's code doesn't change.
+- Application builds copy a `public/` folder next to the entry to the output
+  root, byte for byte, and publish the local images named by `og:image` and
+  `twitter:image` (#84). A missing local share image fails the build.
 
 ## 0.1.0 — 2026-12-12
 

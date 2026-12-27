@@ -664,17 +664,16 @@ function mediaQueryList(query) {
 }
 
 /**
- * Install the shim as the browser globals the renderers read, run `fn`, and
- * restore the previous globals (which may be a real or test DOM).
+ * Install the shim as the browser globals the renderers read, and return its
+ * document, its window and a function that restores the previous globals
+ * (which may be a real or test DOM).
  *
  * Animation frames and timers scheduled during the render never run, so the
  * markup is the view's first frame and the output is deterministic.
  *
- * @template T
- * @param {(document: ShimDocument) => T} fn
- * @returns {T}
+ * @returns {{ document: ShimDocument, window: Object, restore: () => void }}
  */
-export function withDOMShim(fn) {
+export function installDOMShim() {
   const document = new ShimDocument();
   const window = {
     document,
@@ -717,17 +716,37 @@ export function withDOMShim(fn) {
     MutationObserver: InertObserver,
   };
   const previous = new Map();
+  const restore = () => {
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  };
   try {
     for (const [name, value] of Object.entries(globals)) {
       previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
       Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
     }
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return { document, window, restore };
+}
+
+/**
+ * Run `fn` with the shim installed, then restore the previous globals.
+ *
+ * @template T
+ * @param {(document: ShimDocument) => T} fn
+ * @returns {T}
+ */
+export function withDOMShim(fn) {
+  const { document, restore } = installDOMShim();
+  try {
     return fn(document);
   } finally {
-    for (const [name, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete globalThis[name];
-    }
+    restore();
   }
 }
 

@@ -95,6 +95,8 @@ in the reactive core, and every package entry loads.
 - #41 The builder bundles, hashes, emits a manifest and supports incremental output. Bundling prunes unused pure exports and optionally shortens literal constant names. AppleSampleCode still needs to adopt the manifest.
 - #42 Diagnostics: component context in errors, and HTML snapshots
 - [x] #40 Static rendering and document metadata.
+- [x] #85 The builder prerenders the page into `index.html`.
+- [x] #84 The builder copies `public/` and local share images.
 
 ## Validation
 

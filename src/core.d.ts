@@ -1482,7 +1482,8 @@ export function App(content: () => View): {
    * markup from renderDocument or renderToString: the view renders onto the
    * server's DOM nodes, keeping their identity, focus and scroll offsets,
    * creates fresh nodes only where the markup differs, and warns in
-   * development at the first difference.
+   * development at the first difference. A host filled by
+   * `build.js --prerender` is adopted without a mode.
    */
   mount(selector: string | HTMLElement, options?: { mode?: 'replace' | 'adopt' }): AppInstance;
   /** Refresh the UI */

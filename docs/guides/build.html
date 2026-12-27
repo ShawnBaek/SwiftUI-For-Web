@@ -64,8 +64,43 @@ node scripts/build.js --entry Examples/HelloWorld/index.html --out-dir dist/hell
 node scripts/build.js
 </code></pre></div>
 
-<div class="table-wrap"><table><thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead><tbody><tr><td><code>--entry &lt;file&gt;</code></td><td>Build one application from its HTML entry. The builder follows static HTML, JavaScript and CSS references, routes named framework imports to their defining modules, and drops unreachable modules.</td></tr><tr><td><code>--out-dir &lt;dir&gt;</code></td><td>Output directory (default <code>dist</code>). Inside the repository it must be <code>dist</code> or a directory in it.</td></tr><tr><td><code>--configuration release</code></td><td>The production configuration (the only one).</td></tr><tr><td><code>--no-minify</code></td><td>Keep the output readable.</td></tr><tr><td><code>--hash</code></td><td>Name every emitted file <code>name.&lt;hash&gt;.ext</code>, rewrite the references, and write <code>manifest.json</code> mapping source paths to hashed ones. A file’s hash covers everything it reaches.</td></tr><tr><td><code>--mangle</code></td><td>Shorten long module-level constants initialized with literals. Requires a minified <code>--bundle</code> build.</td></tr><tr><td><code>--incremental</code></td><td>Build an application in an empty directory or update the same entry. The builder compares the final bytes, preserves unchanged files and reports added, changed and removed outputs. It still processes all inputs.</td></tr><tr><td><code>--bundle</code></td><td>Scope-hoist the page’s module scripts and their static imports into one ES module, <code>bundle.js</code> (<code>bundle.&lt;hash&gt;.js</code> with <code>--hash</code>), and point <code>index.html</code> at it. Modules reached only through <code>import('…')</code> become <code>chunk-*.js</code> files.</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th scope="col">Option</th><th scope="col">Effect</th></tr></thead><tbody><tr><td><code>--entry &lt;file&gt;</code></td><td>Build one application from its HTML entry. The builder follows static HTML, JavaScript and CSS references, routes named framework imports to their defining modules, and drops unreachable modules.</td></tr><tr><td><code>--out-dir &lt;dir&gt;</code></td><td>Output directory (default <code>dist</code>). Inside the repository it must be <code>dist</code> or a directory in it.</td></tr><tr><td><code>--configuration release</code></td><td>The production configuration (the only one).</td></tr><tr><td><code>--no-minify</code></td><td>Keep the output readable.</td></tr><tr><td><code>--hash</code></td><td>Name every emitted file <code>name.&lt;hash&gt;.ext</code>, rewrite the references, and write <code>manifest.json</code> mapping source paths to hashed ones. A file’s hash covers everything it reaches.</td></tr><tr><td><code>--mangle</code></td><td>Shorten long module-level constants initialized with literals. Requires a minified <code>--bundle</code> build.</td></tr><tr><td><code>--incremental</code></td><td>Build an application in an empty directory or update the same entry. The builder compares the final bytes, preserves unchanged files and reports added, changed and removed outputs. It still processes all inputs.</td></tr><tr><td><code>--prerender</code></td><td>Render the page’s views at build time and write their HTML into <code>index.html</code>. See <a href="#prerender">Prerender the page</a>.</td></tr><tr><td><code>--bundle</code></td><td>Scope-hoist the page’s module scripts and their static imports into one ES module, <code>bundle.js</code> (<code>bundle.&lt;hash&gt;.js</code> with <code>--hash</code>), and point <code>index.html</code> at it. Modules reached only through <code>import('…')</code> become <code>chunk-*.js</code> files.</td></tr></tbody></table></div>
 
+
+<h2 id="prerender">Prerender the page</h2>
+<div class="sample"><pre data-lang="shell"><code>node scripts/build.js --entry Examples/HelloWorld/index.html --out-dir dist/hello-world --bundle --hash --prerender
+</code></pre></div>
+<p>Without this option the page’s body is empty until JavaScript runs, so a crawler or <code>curl</code> sees only the
+<code>&lt;head&gt;</code>. With it, the builder runs the page’s module scripts once in Node, renders each
+<code>App(…).mount('#id')</code> and writes the result into that element. In the browser the same <code>mount</code> call
+<a href="islands.html">adopts</a> the markup, so your code doesn’t change.</p>
+<ul>
+  <li>The host needs an <code>id</code> in the HTML. Any placeholder inside it is replaced, except a fallback for
+  <code>mount(host, { mode: 'replace' })</code>, which stays.</li>
+  <li>The markup is the first render of a first visit: 1024 pixels wide, with empty <code>localStorage</code>. Requests
+  and timers are not awaited, and views loaded with <code>import('…')</code> are left out. A page that starts out
+  different in the browser is corrected when it mounts.</li>
+  <li>Scripts run while they load, so code outside views must cope without a real browser. An error there fails the
+  build.</li>
+  <li><code>GeometryReader</code> and <code>ViewThatFits</code> need a real layout; the builder warns that their content
+  is missing.</li>
+  <li>The page’s <code>&lt;head&gt;</code> is not changed: write the title, description and share tags in the HTML, or use
+  <a href="static-rendering.html"><code>renderDocument</code></a> to generate the whole document.</li>
+</ul>
+
+<h2>Share images and public files</h2>
+<p>Some files are never loaded by the page but must be on the site. The builder copies them unchanged: they are not
+minified, and <code>--hash</code> does not rename them, so their addresses survive later deploys.</p>
+<ul>
+  <li>A <code>public/</code> folder next to the HTML entry goes to the output root. Use it for verification pages,
+  <code>robots.txt</code> or <code>.well-known/</code>: <code>public/robots.txt</code> becomes <code>/robots.txt</code>.</li>
+  <li>Images named by <code>og:image</code> and <code>twitter:image</code> are copied and the tags are updated. An absolute
+  URL is matched to a local file when it is under the page’s <code>&lt;link rel="canonical"&gt;</code> address, or
+  <code>og:url</code> if there is no canonical link. Link previews generally need an absolute URL.</li>
+  <li>A missing relative image fails the build. A missing image on your own site’s URL prints a warning, and other sites’
+  images are left alone. A public file that would replace a build output, such as <code>index.html</code>, fails the
+  build.</li>
+</ul>
 
 <h2>What the release contains</h2>
 <ul>

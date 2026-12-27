@@ -111,6 +111,8 @@ Any other divergence is a bug, unless it's added here through review.
 | Minification | None | Per-file JS and CSS minification |
 | Report | — | `build-report.json` lists retained and removed files and their sizes |
 | Bundling | — | `--bundle`: one scope-hoisted module plus on-demand chunks for `import()`; `--hash`: content-hashed names and `manifest.json` (#41) |
+| Published files | Served from the project as they are | `public/` next to the entry is copied to the output root, and local `og:image` / `twitter:image` files are copied; neither is minified or hashed (#84) |
+| Prerendering | — | `--prerender` runs the page's module scripts once in a child process against the server DOM shim, and writes what `App(…).mount('#id')` renders into `index.html`; `mount` then adopts it (#85) |
 | Rebuilds | — | `--incremental` compares final files and preserves unchanged application outputs (#41). |
 
 The release build must never become a requirement: everything it produces must

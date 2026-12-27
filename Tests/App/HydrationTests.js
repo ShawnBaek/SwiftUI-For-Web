@@ -58,6 +58,32 @@ function captureWarnings(fn) {
 }
 
 describe('Hydration (adopt mode, #39)', () => {
+  it('a host marked by build.js --prerender is adopted without a mode (#85)', async () => {
+    const host = await serverHost('counter');
+    host.setAttribute('data-swiftui-prerendered', '');
+    const root = host.firstElementChild;
+    const app = App(fixtures.counter().view).mount(host);
+    expect(host.firstElementChild).toBe(root);
+    expect(host.hasAttribute('data-swiftui-prerendered')).toBe(false);
+
+    // The mark is used once: mounting again replaces the markup as usual.
+    App(fixtures.counter().view).mount(host);
+    expect(host.firstElementChild === root).toBe(false);
+    app.unmount();
+    host.remove();
+  });
+
+  it('an explicit replace mode wins over the prerendered mark (#85)', async () => {
+    const host = await serverHost('counter');
+    host.setAttribute('data-swiftui-prerendered', '');
+    const root = host.firstElementChild;
+    const app = App(fixtures.counter().view).mount(host, { mode: 'replace' });
+    expect(host.firstElementChild === root).toBe(false);
+    expect(host.hasAttribute('data-swiftui-prerendered')).toBe(false);
+    app.unmount();
+    host.remove();
+  });
+
   it('reuses every server element and keeps the client markup', async () => {
     const host = await serverHost('counter');
     const before = Array.from(host.querySelectorAll('*'));
