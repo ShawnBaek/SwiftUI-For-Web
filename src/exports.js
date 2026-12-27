@@ -59,7 +59,7 @@ import {
 // View Components
 // =============================================================================
 import { Text, AccessibilityHeadingLevel } from './View/Text.js';
-import { Image, ContentMode } from './View/Image.js';
+import { Image, ImageResource, ContentMode } from './View/Image.js';
 import { Label, LabelStyle, SystemIcons } from './View/Label.js';
 import { SearchFieldPlacement } from './View/Search.js';
 
@@ -253,7 +253,7 @@ export {
   // Views
   Text,
   AccessibilityHeadingLevel,
-  Image, ContentMode,
+  Image, ImageResource, ContentMode,
   Label, LabelStyle, SystemIcons,
   SearchFieldPlacement,
 

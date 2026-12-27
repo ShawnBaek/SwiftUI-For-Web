@@ -501,7 +501,7 @@ export const AccessibilityHeadingLevel: {
 export type AccessibilityHeadingLevelValue = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'unspecified';
 
 /** Display an image */
-export function Image(source: string | { systemName: string }): View & {
+export function Image(source: string | ImageResource | { systemName: string }): View & {
   /** Set image to be resizable */
   resizable(): View;
   /** Set aspect ratio */
@@ -525,6 +525,24 @@ export namespace Image {
   /** A system symbol (SF Symbols name), drawn with a Unicode character */
   function systemName(name: string): ReturnType<typeof Image>;
 }
+
+/** An image's size in points and its files, made by `ImageResource(...)` */
+export interface ImageResource {
+  readonly width: number;
+  readonly height: number;
+  readonly files: ReadonlyArray<{ readonly scale: number; readonly url: string }>;
+}
+/**
+ * An image as an asset catalog holds it: its size in points (the 1x file's
+ * pixel size) and its files by scale. The browser reserves the size before a
+ * file loads, and downloads the file that fits the screen and the displayed
+ * width.
+ */
+export function ImageResource(options: {
+  width: number;
+  height: number;
+  scales: { [scale: number]: string | URL };
+}): ImageResource;
 
 /** Content mode for images */
 export const ContentMode: {

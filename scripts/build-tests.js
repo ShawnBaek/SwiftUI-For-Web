@@ -472,10 +472,11 @@ async function testPrerender(tempRoot, fixtureRoot) {
   const page = (body) => writeFile(path.join(app, 'index.html'),
     `<!doctype html><html><head><title>Mine</title></head><body>${body}<script type="module" src="main.js"></script></body></html>\n`);
   const main = (code) => writeFile(path.join(app, 'main.js'),
-    `import { App, VStack, Text, Image, State } from '${src}';\n${code}`);
+    `import { App, VStack, Text, Image, ImageResource, State } from '${src}';\n${code}`);
 
   await mkdir(app, { recursive: true });
   await writeFile(path.join(app, 'shot.png'), Buffer.from([137, 80, 78, 71]));
+  for (const scale of [1, 2]) await writeFile(path.join(app, `hero@${scale}x.png`), Buffer.from([137, 80, 78, 71, scale]));
   await writeFile(path.join(app, 'late.js'), `import { App, Text } from '${src}';\nApp(() => Text('Late')).mount('#late');\n`);
   await page('<!-- <div id="root"></div> --><main id="root"><div>Loading</div></main>' +
     '<div id="second"></div><div id="kept"><p>Fallback</p></div><div id="late"></div>');
@@ -487,6 +488,10 @@ App(() => VStack(
   Text('Trail & <Guide>').accessibilityHeading('h1'),
   Text(() => 'Visits: $& ' + visits.value),
   Image(new URL('./shot.png', import.meta.url).href).accessibilityLabel('Map'),
+  Image(ImageResource({ width: 9, height: 9, scales: {
+    1: new URL('./hero@1x.png', import.meta.url),
+    2: new URL('./hero@2x.png', import.meta.url),
+  } })),
 )).mount('#root');
 App(() => Text('Second host')).mount(document.getElementById('second'));
 App(() => Text('Replaced later')).mount('#kept', { mode: 'replace' });
@@ -504,7 +509,7 @@ import('./late.js');
     const output = await html();
     assert.match(output, /<main id="root" data-swiftui-prerendered><div data-view="VStack"[^>]*><h1\b[^>]*>Trail &amp; &lt;Guide&gt;<\/h1>/, label);
     assert.ok(output.includes('Visits: $&amp; 0'), `${label}: reactive text\n${output}`);
-    assert.ok(!output.includes('Loading'), `${label}: the placeholder is replaced`);
+    assert.ok(!output.includes('<div>Loading</div>'), `${label}: the placeholder is replaced`);
     assert.ok(output.includes('<!-- <div id="root"></div> -->'), `${label}: comments are untouched`);
     assert.match(output, /<div id="second" data-swiftui-prerendered><span[^>]*>Second host<\/span><\/div>/, label);
     assert.ok(output.includes('<div id="kept"><p>Fallback</p></div>'), `${label}: an explicit fallback is kept`);
@@ -513,6 +518,14 @@ import('./late.js');
     const image = output.match(/<img src="\.\/([^"]+)"/)?.[1];
     assert.ok(image?.startsWith(`${prefix}/shot`), `${label}: image URL ${image}`);
     assert.ok(await exists(path.join(out, image)), `${label}: ${image} is not in the output`);
+    // Every scale of an ImageResource is copied and named as built (#86).
+    const scales = output.match(/srcset="([^"]+)"/)?.[1].split(', ').map((candidate) => candidate.split(' '));
+    assert.deepEqual(scales?.map(([, width]) => width), ['9w', '18w'], `${label}: ${scales}`);
+    for (const [url] of scales) {
+      assert.ok(url.startsWith(`./${prefix}/hero@`), `${label}: ${url}`);
+      assert.equal(/\.[0-9a-f]{10}\.png$/.test(url), flags.includes('--hash'), `${label}: ${url}`);
+      assert.ok(await exists(path.join(out, url)), `${label}: ${url} is not in the output`);
+    }
     // Only the hosts differ, and the output is deterministic.
     assert.equal(output.slice(0, output.indexOf('<main')), without.slice(0, without.indexOf('<main')), label);
     assert.equal(build(...flags, '--prerender').status, 0);

@@ -84,6 +84,8 @@ node scripts/build.js
   build.</li>
   <li><code>GeometryReader</code> and <code>ViewThatFits</code> need a real layout; the builder warns that their content
   is missing.</li>
+  <li>Images in a lazy stack past the first screen load lazily. See
+  <a href="reactivity-layout.html#image-resource">Images for every screen</a>.</li>
   <li>The page’s <code>&lt;head&gt;</code> is not changed: write the title, description and share tags in the HTML, or use
   <a href="static-rendering.html"><code>renderDocument</code></a> to generate the whole document.</li>
 </ul>

@@ -166,6 +166,62 @@ describe('renderToString (#40)', () => {
     expect((html.match(/data-lazy-index=/g) || []).length).toBe(2);
   });
 
+  it('an ImageResource emits its size, files and displayed width (#86)', async () => {
+    const { Image, ImageResource } = await import('../../src/index.js');
+    const hero = ImageResource({ width: 390, height: 844, scales: { 3: '/hero@3x.png', 1: '/hero.png', 2: new URL('https://x.test/a b.png') } });
+    const img = (view) => renderToString(() => view);
+    const html = img(Image(hero).accessibilityLabel('Home'));
+    for (const part of ['width="390"', 'height="844"', 'src="/hero.png"', 'sizes="390px"', 'alt="Home"', 'height: auto',
+      'srcset="/hero.png 390w, https://x.test/a%20b.png 780w, /hero@3x.png 1170w"']) {
+      expect(html.includes(part)).toBe(true);
+    }
+    expect(html.includes('loading=')).toBe(false);
+    const sizes = (view) => img(view).match(/sizes="([^"]*)"/)?.[1];
+    const flexible = Image(hero).resizable();
+    expect(sizes(flexible.frame({ width: 300 }))).toBe('300px');
+    expect(sizes(flexible.frame({ width: '50%' }))).toBe('390px');
+    expect(sizes(flexible.frame({ maxWidth: Infinity }))).toBe('390px');
+    // Filling a wide frame draws the image wider than a tall one shows.
+    expect(sizes(flexible.scaledToFill().frame({ width: 100, height: 844 }))).toBe('390px');
+    expect(sizes(flexible.scaledToFit().frame({ width: 780, height: 422 }))).toBe('195px');
+    // One file: nothing to choose from.
+    const one = img(Image(ImageResource({ width: 10, height: 10, scales: { 2: '/one.png' } })));
+    expect(one.includes('src="/one.png"')).toBe(true);
+    expect(one.includes('srcset') || one.includes('sizes')).toBe(false);
+  });
+
+  it('ImageResource rejects a missing size or file (#86)', async () => {
+    const { ImageResource } = await import('../../src/index.js');
+    for (const options of [undefined, {}, { width: 10, height: 10 }, { width: 10, height: 10, scales: {} },
+      { width: 10, scales: { 1: '/a.png' } }, { width: 0, height: 10, scales: { 1: '/a.png' } },
+      { width: 10, height: 10, scales: { x: '/a.png' } }, { width: 10, height: 10, scales: { 1: '' } }]) {
+      expect(() => ImageResource(options)).toThrow();
+    }
+  });
+
+  it('images in a lazy stack load lazily past the first screen (#86)', async () => {
+    const { Image, ImageResource, LazyVStack, LazyHStack, ForEach } = await import('../../src/index.js');
+    const rows = Array.from({ length: 6 }, (_, i) => i);
+    const lazy = (html) => (html.match(/<img[^>]*>/g) || []).map((tag) => tag.includes('loading="lazy"'));
+    // 392 points a row: rows 0 and 1 start inside the first 768.
+    const list = (row) => renderToString(() => LazyVStack({ itemHeight: 384, spacing: 8 }, ForEach(rows, row)));
+    expect(lazy(list((i) => Image(`/${i}.png`)))).toEqual([false, false, true, true, true, true]);
+    // `loading` comes first, so the browser knows it before it sees the file.
+    expect(/loading="lazy"[^>]*src=/.test(list((i) => Image(`/${i}.png`)))).toBe(true);
+    // Everything inside a lazy row is lazy, a nested stack's first item too.
+    expect(lazy(list((i) => VStack(LazyHStack({ itemWidth: 1100 }, Image('/a.png'), Image('/b.png'))))))
+      .toEqual([false, true, false, true, true, true, true, true, true, true, true, true]);
+    const tile = ImageResource({ width: 60, height: 40, scales: { 1: '/1.png', 2: '/2.png' } });
+    const sizes = [...list(() => Image(tile).resizable().frame({ width: 30 })).matchAll(/sizes="([^"]*)"/g)].map((m) => m[1]);
+    expect(sizes[0]).toBe('30px');
+    expect(sizes[5]).toBe('auto, 30px');
+    // `auto` is the box's width; a filling image is drawn wider than its box.
+    expect(list(() => Image(tile).scaledToFill().frame({ width: 30, height: 40 })).includes('auto,')).toBe(false);
+    // The state doesn't leak out of the stack.
+    expect(lazy(renderToString(() => VStack(LazyVStack({ itemHeight: 900 }, Image('/a.png'), Image('/b.png')), Image('/c.png')))))
+      .toEqual([false, true, false]);
+  });
+
   it('controls are native descriptors and accept a descriptor label (#48)', async () => {
     const { Toggle, Stepper } = await import('../../src/index.js');
     const on = new State(true);

@@ -194,6 +194,33 @@ setTimeout(() =&gt; {
 </code></pre></div>
 
 
+<h2 id="image-resource">Images for every screen</h2>
+<div class="sample"><pre data-lang="js"><code>const hero = ImageResource({
+  width: 390, height: 844,  // points: the pixel size of the 1x file
+  scales: {
+    1: new URL('./hero.png', import.meta.url),
+    2: new URL('./hero@2x.png', import.meta.url),
+    3: new URL('./hero@3x.png', import.meta.url),
+  },
+});
+
+Image(hero).resizable().scaledToFit().frame({ width: 300 })
+</code></pre></div>
+<p><code>ImageResource</code> holds what an asset catalog holds: the image’s size in points and its files by scale. The browser
+reserves the space before the file loads, so the page doesn’t shift, and downloads the file that fits the screen and the
+displayed width. You prepare the files; nothing resizes them.</p>
+<ul>
+  <li>Give the image a numeric <code>.frame({ width })</code> when you can. Otherwise the file is chosen for the width in
+  points, so declare the largest width you show it at.</li>
+  <li>Write each file as a literal <code>new URL('./file', import.meta.url)</code>. The builder copies and renames those; it
+  doesn’t follow a plain path or a helper that takes the file name.</li>
+  <li>Images load lazily only in <code>LazyVStack</code> and <code>LazyHStack</code>. In the browser their rows, and the
+  images in them, are built near the viewport. In a static or prerendered page the images get
+  <code>loading="lazy"</code>, except in rows that start on the first screen (1024 × 768). Set <code>itemHeight</code> or
+  <code>itemWidth</code> close to the real size, because that decides which rows those are.</li>
+  <li>The rows of a <code>State</code>-driven <code>ForEach</code> are all built at once, so their images aren’t lazy.</li>
+</ul>
+
 <h2>navigationTitle</h2>
 <p><code>.navigationTitle(title)</code> sets the document title while its view is shown and restores the previous one when the
 view goes away (a popped screen, a closed branch). A <code>State</code> or <code>Binding</code> title stays in sync, and

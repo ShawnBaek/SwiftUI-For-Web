@@ -1,6 +1,6 @@
 # ADR 0002: Responsive images
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-27, maintainer approval)
 - **Issue:** #86
 - **Scope:** `Image`, a new `ImageResource`, lazy stacks in static rendering
 
@@ -23,9 +23,9 @@ SwiftUI has no `srcset` or lazy loading option. Its closest concepts are:
 export const hero = ImageResource({
   width: 390, height: 844,               // points: the pixel size of the 1x file
   scales: {
-    1: new URL('./hero.png', import.meta.url).href,
-    2: new URL('./hero@2x.png', import.meta.url).href,
-    3: new URL('./hero@3x.png', import.meta.url).href,
+    1: new URL('./hero.png', import.meta.url),
+    2: new URL('./hero@2x.png', import.meta.url),
+    3: new URL('./hero@3x.png', import.meta.url),
   },
 });
 
@@ -47,13 +47,14 @@ Image(hero).resizable().scaledToFit().frame({ width: 300 })
 - `width` and `height` reserve the space. An image that isn't resizable also gets `height: auto`, so a frame with only a width keeps its proportions.
 - Each `w` value is `width × scale`, so the author never writes `srcset` or `sizes`.
 - `sizes` is the width of a numeric `.frame({ width })`, otherwise the width in points. The second case picks the same file as asset catalog scales do.
-- A lazy image gets `sizes="auto, <that width>px"`, so the browser uses the real layout width. Browsers without `auto` use the width after it.
+- With a frame height too, the image's proportions decide: a filling image can be drawn wider than its frame, a fitting one narrower.
+- A lazy image gets `sizes="auto, <that width>px"`, so the browser uses the real layout width. Browsers without `auto` use the width after it. A filling image gets no `auto`: Chromium then chose by the width of the box and picked a file that was too small.
 
 ### 3. Lazy loading is automatic, with no public option
 
-- In the browser, a `LazyVStack` or `LazyHStack` already builds only the rows near the viewport, so their images need nothing more.
+- In the browser, a `LazyVStack` or `LazyHStack` already builds only the rows near the viewport, so their images need nothing more. The rows of a `State`-driven `ForEach` are all built at once, and their images stay eager.
 - Static rendering builds every row. There, images in a lazy stack's rows get `loading="lazy"`, for string sources too.
-- Rows whose estimated position is inside the first 768 points stay eager, so the largest visible image isn't delayed. The estimate is the stack's `itemHeight` or `itemWidth`.
+- Rows whose estimated position is on the first screen (1024 × 768) stay eager, so the largest visible image isn't delayed. The estimate is the stack's `itemHeight` or `itemWidth` plus its spacing.
 - Images outside lazy stacks are always eager.
 
 ## Measurements
@@ -81,6 +82,9 @@ A `LazyVStack` of 30 images, 1000 × 800 viewport:
 | Built with `--prerender` (today) | **30** |
 | Prerendered, `loading="lazy"` on every image | 10 |
 
+After the implementation, a prerendered page with the same 30-row list below three
+other images requested 9 of the 30, with no layout shift.
+
 ## Alternatives
 
 | Option | Why not |
@@ -94,7 +98,7 @@ A `LazyVStack` of 30 images, 1000 × 800 viewport:
 
 ## Consequences
 
-- **Builder:** no change expected. It already copies and hashes files named by a literal `new URL('./file', import.meta.url)`, also inside an object. A plain path such as `'hero.png'`, or a helper that takes the file name, isn't followed. The guide must say so.
+- **Builder:** no change. It already copies and hashes files named by a literal `new URL('./file', import.meta.url)`, also inside an object. A plain path such as `'hero.png'`, or a helper that takes the file name, isn't followed. The guide must say so.
 - **Browser support for `sizes="auto"`:** Chrome 126, Firefox 150, Safari 27.
 - **ARCHITECTURE § 5** records two exceptions: `ImageResource` takes its size and files directly, because the web has no asset catalog, and automatic lazy loading in static pages.
 - **Not covered:** art direction (`<picture>`), AVIF/WebP fallbacks, `fetchpriority`, dark-mode variants, and reuse of prerendered lazy rows, which the browser currently builds again.
