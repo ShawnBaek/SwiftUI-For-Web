@@ -205,9 +205,37 @@ as they approach the viewport. See the [sample explorer demo](Examples/AppleSamp
 
 ### JS Framework Benchmark
 
+SwiftUI for Web is part of the [official benchmark repository](https://github.com/krausest/js-framework-benchmark/tree/master/frameworks/keyed/swiftui-for-web).
+These are the maintainers’ measurements from their
+[development snapshot](https://krausest.github.io/js-framework-benchmark/current.html),
+read on December 27, 2026 (page updated December 14). It is a preview, and may mix browser versions
+and run counts. The latest official release, Chrome 158, predates our entry.
+
+| Maintainers’ snapshot | SwiftUI for Web | Svelte | React Hooks | Vue | Vanilla JS |
+|---|---:|---:|---:|---:|---:|
+| **CPU score** (weighted geometric mean) | **1.33** | 1.19 | 1.57 | 1.30 | 1.03 |
+| Create 1,000 rows (ms) | 24.2 | 21.7 | 24.6 | 23.7 | 19.9 |
+| Replace all 1,000 rows (ms) | 28.2 | 24.4 | 28.4 | 26.1 | 21.2 |
+| Update every tenth row (ms) | 11.3 | 10.6 | 14.1 | 12.4 | 9.3 |
+| Select a row (ms) | 3.9 | 4.8 | 5.5 | 3.6 | 2.6 |
+| Swap two rows (ms) | 12.9 | 12.8 | 87.4 | 13.0 | 10.7 |
+| Remove one row (ms) | 10.2 | 10.4 | 11.2 | 12.4 | 9.7 |
+| Create 10,000 rows (ms) | 255.1 | 223.3 | 341.6 | 241.7 | 206.9 |
+| Append 1,000 rows (ms) | 27.7 | 24.8 | 28.0 | 26.5 | 22.5 |
+| Clear 1,000 rows (ms) | 16.8 | 10.3 | 16.4 | 12.0 | 8.2 |
+| **Memory score** (geometric mean) | **2.17** | 1.51 | 2.64 | 1.96 | 1.04 |
+| Brotli transfer (kB) | 30.6 | 9.7 | 51.4 | 23.3 | 2.5 |
+| First paint (ms) | 64.8 | 61.8 | 228.9 | 94.8 | 58.7 |
+
+Lower is better. A score of 1.00 would be the fastest result in every test.
+The entry is listed as `v3.1.0-f40241d`, the development snapshot before `v0.1.0`.
+
+#### Local run
+
 We ran all 15 [upstream metrics](https://github.com/krausest/js-framework-benchmark/tree/c821254606a2450de0d90f5c95042ab4ab862e0b)
 locally on an Apple M1 Pro in headless Chrome 159. All five apps passed the
-keyed checks. These results are from our machine. See the maintainers’
+keyed checks. These results are from our machine, so don’t compare them with
+the table above. See the maintainers’
 [full public results](https://krausest.github.io/js-framework-benchmark/) and
 [our submission](https://github.com/krausest/js-framework-benchmark/pull/2187).
 

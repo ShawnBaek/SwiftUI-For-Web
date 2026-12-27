@@ -98,7 +98,10 @@ Options:
                             static imports into one ES module, bundle.js
                             (bundle.<hash>.js with --hash); modules reached
                             only by import('…') become chunk-*.js files
-  --help                    Show this help`);
+  --help                    Show this help
+
+Application builds also copy a public/ folder next to the entry to the output
+root, byte for byte, and the local images named by og:image / twitter:image.`);
 }
 
 function assertSafeOutputDirectory(outDir) {
@@ -521,6 +524,24 @@ async function resolveModule(reference, importer) {
   throw new Error(`Missing module "${reference}" imported by ${projectRelative(importer)}`);
 }
 
+// The quoted attributes of one matched tag, with each value's source range.
+function tagAttributes(tagMatch) {
+  const attributes = new Map();
+  const attributePattern = /([:\w-]+)\s*=\s*(["'])(.*?)\2/g;
+  let attributeMatch;
+  while ((attributeMatch = attributePattern.exec(tagMatch[0]))) {
+    const value = attributeMatch[3];
+    const valueOffset =
+      tagMatch.index + attributeMatch.index + attributeMatch[0].length - value.length - 1;
+    attributes.set(attributeMatch[1].toLowerCase(), {
+      value,
+      start: valueOffset,
+      end: valueOffset + value.length,
+    });
+  }
+  return attributes;
+}
+
 function htmlAssetRecords(source) {
   const records = [];
   const tagPattern = /<(script|link|img|source|video)\b[^>]*>/gi;
@@ -528,19 +549,7 @@ function htmlAssetRecords(source) {
 
   while ((tagMatch = tagPattern.exec(source))) {
     const tag = tagMatch[1].toLowerCase();
-    const attributes = new Map();
-    const attributePattern = /([:\w-]+)\s*=\s*(["'])(.*?)\2/g;
-    let attributeMatch;
-    while ((attributeMatch = attributePattern.exec(tagMatch[0]))) {
-      const value = attributeMatch[3];
-      const valueOffset =
-        tagMatch.index + attributeMatch.index + attributeMatch[0].length - value.length - 1;
-      attributes.set(attributeMatch[1].toLowerCase(), {
-        value,
-        start: valueOffset,
-        end: valueOffset + value.length,
-      });
-    }
+    const attributes = tagAttributes(tagMatch);
 
     let attribute = null;
     if (tag === 'script' && attributes.get('type')?.value.toLowerCase() === 'module') {
@@ -568,6 +577,122 @@ function htmlAssetRecords(source) {
   }
 
   return records;
+}
+
+// ---------------------------------------------------------------------------
+// Files the page never loads but the site must publish (#84)
+// ---------------------------------------------------------------------------
+
+const SHARE_IMAGE = /^(?:og:image(?::(?:url|secure_url))?|twitter:image(?::src)?)$/i;
+
+// The page's share images, and its own address (canonical, else og:url).
+function shareMetadata(source) {
+  const images = [];
+  let canonical = null;
+  let openGraphURL = null;
+  for (const tagMatch of source.matchAll(/<(meta|link)\b[^>]*>/gi)) {
+    const attributes = tagAttributes(tagMatch);
+    if (tagMatch[1].toLowerCase() === 'link') {
+      if (/^canonical$/i.test(attributes.get('rel')?.value ?? '')) canonical ??= attributes.get('href')?.value;
+      continue;
+    }
+    const name = (attributes.get('property') ?? attributes.get('name'))?.value ?? '';
+    const content = attributes.get('content');
+    if (!content?.value) continue;
+    if (SHARE_IMAGE.test(name)) images.push(content);
+    else if (/^og:url$/i.test(name)) openGraphURL ??= content.value;
+  }
+  return { images, pageURL: parseURL(canonical) ?? parseURL(openGraphURL) };
+}
+
+function parseURL(value) {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+async function isFile(file) {
+  try {
+    return (await stat(file)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Collect files to copy byte for byte under a fixed name: public/ goes to
+ * the output root, and local share images keep their project path. They are
+ * never hashed, because link previews and verification services fetch the
+ * same URL again after later deploys. Returns Map(output name -> source
+ * file) and the edits that point the metadata at the copied images.
+ */
+async function collectPublishedFiles(entry, html, externalReferences) {
+  const files = new Map();
+  const replacements = [];
+  const entryDirectory = path.dirname(entry);
+  const publicDirectory = path.join(entryDirectory, 'public');
+  if (await exists(publicDirectory)) {
+    for (const file of await walk(publicDirectory, (name) => path.basename(name) !== '.DS_Store')) {
+      files.set(toPosix(path.relative(publicDirectory, file)), file);
+    }
+  }
+
+  const { images, pageURL } = shareMetadata(html);
+  // The directory the page is served from, such as https://example.com/site/.
+  const siteURL = pageURL && new URL('.', pageURL);
+  for (const { value, start, end } of images) {
+    let target = resolveLocalReference(value, entryDirectory);
+    let base = './';
+    let sitePath = splitReference(value).pathname.replace(/^(?:\.?\/)+/, '');
+    if (!target) {
+      const url = parseURL(value);
+      if (!siteURL || url?.origin !== siteURL.origin || !url.pathname.startsWith(siteURL.pathname)) {
+        externalReferences.add(value);
+        continue;
+      }
+      try {
+        sitePath = decodeURIComponent(url.pathname.slice(siteURL.pathname.length));
+      } catch {
+        externalReferences.add(value);
+        continue;
+      }
+      base = siteURL.href;
+      target = path.resolve(entryDirectory, sitePath);
+    }
+    // public/ already serves this address.
+    if (files.has(sitePath)) continue;
+    if (!isInside(root, target) || !await isFile(target)) {
+      if (base === './') throw new Error(`Missing share image "${value}" in ${projectRelative(entry)}`);
+      console.warn(`warning: share image ${value} has no local file, so it was not copied`);
+      externalReferences.add(value);
+      continue;
+    }
+    const relative = projectRelative(target);
+    files.set(relative, target);
+    replacements.push({
+      start,
+      end,
+      value: base + (base === './' ? relative : encodeURI(relative)) + splitReference(value).suffix,
+    });
+  }
+  return { files, replacements };
+}
+
+// Runs after hashing, so names and bytes stay exactly as written.
+async function copyPublishedFiles(files, outDir, emitted, reserved) {
+  for (const [relative, file] of files) {
+    const data = await readFile(file);
+    const target = path.join(outDir, relative);
+    if (reserved.includes(relative) ||
+        (emitted.has(relative) && !data.equals(await readFile(target)))) {
+      throw new Error(`${projectRelative(file)} would overwrite the build output ${relative}`);
+    }
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, data);
+    emitted.add(relative);
+  }
 }
 
 function cssReferences(source) {
@@ -744,6 +869,9 @@ async function buildApplication(entry, outDir, options = {}) {
     });
   }
 
+  const published = await collectPublishedFiles(entry, originalHTML, externalReferences);
+  htmlReplacements.push(...published.replacements);
+
   let outputHTML = originalHTML;
   for (const replacement of htmlReplacements.sort((a, b) => b.start - a.start)) {
     outputHTML =
@@ -812,6 +940,9 @@ async function buildApplication(entry, outDir, options = {}) {
     await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   }
 
+  await copyPublishedFiles(published.files, outDir, emitted,
+    ['build-report.json', ...(nameMap ? ['manifest.json'] : [])]);
+  for (const file of published.files.values()) retained.add(file);
   for (const file of bundledFiles) retained.add(file);
   for (const file of inlinedStyles) retained.add(file);
 

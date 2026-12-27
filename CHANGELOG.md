@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Application builds copy a `public/` folder next to the entry to the output
+  root, byte for byte, and publish the local images named by `og:image` and
+  `twitter:image` (#84). A missing local share image fails the build.
+
 ## 0.1.0 — 2026-12-12
 
 First tagged release of SwiftUI for Web. The API may change during 0.x
