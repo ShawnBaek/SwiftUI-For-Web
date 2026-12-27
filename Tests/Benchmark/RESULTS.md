@@ -127,6 +127,37 @@ The driver writes JSON under `webdriver-ts/results/` and Chrome traces under
 checks the versions, sample counts and medians, then prints the tables. Stop
 the server with Ctrl+C before running another benchmark.
 
+## Clearing keyed lists (2026-12-27)
+
+For #89 we profiled the JS Framework Benchmark adapter while it cleared 1,000
+rows, using an unminified release bundle at 4× CPU slowdown. Self time per clear:
+
+| Step | Before (ms) | After (ms) |
+|---|---:|---:|
+| Empty the table body (`textContent = ''`) and the surrounding loop | 20.3 | 22.2 |
+| Release elements (`releaseTree`, `releaseElement`, cleaning) | 18.3 | 7.4 |
+| Check rows for removal transitions | 1.9 | 0.9 |
+| Dispose row effects | 1.2 | not in the top entries |
+
+Most of the avoidable cost was releasing about 8,000 elements. Each release read
+`tagName` and looked the tag up in two collections, even for `tr` and `td`,
+which are never pooled. Release now makes one lookup, from the element to its pool.
+
+| Operation (median ms, script only) | CPU slowdown | Before | After |
+|---|---:|---:|---:|
+| Clear 1,000 rows | 4× | 36.3 | 26.4 |
+| Create 1,000 rows | 1× | 10.4 | 7.9 |
+| Replace all 1,000 rows | 1× | 17.6 | 17.2 |
+| Append 1,000 rows | 1× | 11.5 | 9.8 |
+| JS heap with 1,000 rows (MiB) | 1× | 2.90 | 2.82 |
+| JS heap after five create/clear cycles (MiB) | 1× | 2.27 | 2.02 |
+
+Times are medians of 40 fresh headless Chromium pages per build, alternating
+the two builds, each after five create/clear warmups. Heap values come from two
+runs. This is a separate harness on a shared 4-core Linux container, so the
+numbers can't be compared with the tables above, and samples varied widely.
+The upstream runner has not been repeated with this change.
+
 ## Animation comparison
 
 We compared [SwiftUI for Web](motion/swift.mjs) and [Svelte 5.42.1](motion/Motion.svelte)

@@ -16,8 +16,97 @@ import { flushSync } from '../../../src/Core/Scheduler.js';
 import { render, registerRenderer, renderKeyedRows } from '../../../src/Core/Renderer.js';
 import { createDescriptor } from '../../../src/Core/ViewDescriptor.js';
 import { createEffect, createRoot } from '../../../src/Data/Signal.js';
+import { acquireElement, clearPools, getPoolStats, onRelease, releaseElement } from '../../../src/Core/ElementPool.js';
+import { delegateEvent, initDelegation, teardownDelegation } from '../../../src/Core/EventDelegate.js';
+import { flushLifecycleCallbacks, onDisappear } from '../../../src/Core/LifecycleObserver.js';
 
 describe('ForEach', () => {
+  // #89: more rows than the pool holds, mixing pooled (span) and unpooled
+  // (tr, td) tags, so every branch of release runs.
+  it('clearing a long list releases every handler, callback, hook and effect', () => {
+    clearPools();
+    const table = document.createElement('table');
+    const tbody = document.createElement('tbody');
+    table.appendChild(tbody);
+    document.body.appendChild(table);
+    const count = 120;
+    const rows = new State(Array.from({ length: count }, (_, id) => ({ id })));
+    const tick = new State(0);
+    const calls = { click: 0, disappear: 0, release: 0, effect: 0 };
+    let dispose;
+
+    registerRenderer('ClearForEachTestRow', () => {
+      const row = acquireElement('tr');
+      const cell = acquireElement('td');
+      const label = acquireElement('span');
+      cell.appendChild(label);
+      row.appendChild(cell);
+      for (const element of [row, cell, label]) {
+        delegateEvent(element, 'click', () => { calls.click++; });
+        onDisappear(element, () => { calls.disappear++; });
+        onRelease(element, () => { calls.release++; });
+      }
+      createEffect(() => { calls.effect++; label.textContent = String(tick.value); });
+      return row;
+    });
+
+    const other = document.createElement('div');
+    try {
+      const descriptor = ForEach(rows, { id: 'id' }, row =>
+        createDescriptor('ClearForEachTestRow', { row })
+      );
+      createRoot(stop => {
+        dispose = stop;
+        renderKeyedRows(tbody, descriptor.props);
+      });
+      const elements = Array.from(tbody.querySelectorAll('*'));
+      expect(elements.length).toBe(count * 3);
+
+      rows.value = [];
+      flushSync();
+      flushLifecycleCallbacks();
+      expect(tbody.childNodes.length).toBe(0);
+      expect(calls.release).toBe(count * 3);
+      expect(calls.disappear).toBe(count * 3);
+
+      tick.value++;
+      flushSync();
+      expect(calls.effect).toBe(count);
+
+      // Only pooled tags are kept, up to the cap, and cleaned.
+      const { poolSizes } = getPoolStats();
+      expect(poolSizes.span).toBe(50);
+      expect(poolSizes.tr).toBe(undefined);
+      const reused = acquireElement('span');
+      expect(elements.includes(reused)).toBe(true);
+      expect(reused.textContent).toBe('');
+
+      // Reattached under a delegating root, no old handler fires.
+      document.body.appendChild(other);
+      initDelegation(other);
+      for (const element of elements) {
+        other.appendChild(element);
+        element.click();
+      }
+      expect(calls.click).toBe(0);
+    } finally {
+      dispose?.();
+      teardownDelegation(other);
+      other.remove();
+      table.remove();
+      clearPools();
+    }
+  });
+
+  it('an element in use when the pools are cleared can still be recycled', () => {
+    clearPools();
+    const element = acquireElement('span');
+    clearPools();
+    releaseElement(element);
+    expect(acquireElement('span')).toBe(element);
+    clearPools();
+  });
+
   it('renders keyed rows into a supplied table body, retaining identity and disposing removed row effects', () => {
     const tbody = document.createElement('tbody');
     const alpha = { id: 'a', label: new State('Alpha') };

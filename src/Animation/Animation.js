@@ -837,7 +837,7 @@ export function hasRemovalTransition(node) {
   if (node.nodeType !== 1) return false;
   return !!node._swiftuiTransition || _lingering.has(node)
     || node.hasAttribute('data-modifier-layer') || node.hasAttribute('data-navigation-screen')
-    || node.style?.display === 'contents';
+    || (node.hasAttribute('style') && node.style?.display === 'contents');
 }
 
 /**

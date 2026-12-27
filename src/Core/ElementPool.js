@@ -23,12 +23,14 @@ import { releaseCallbacks } from './LifecycleObserver.js';
 const _pools = new Map();
 
 /**
- * Elements created by acquireElement. Only these are pooled: elements made
- * elsewhere (legacy View subclasses) may carry listeners added directly with
- * addEventListener, which release cannot see or remove.
- * @type {WeakSet<HTMLElement>}
+ * The pool of each element created by acquireElement with a pooled tag. Only
+ * these are recycled: elements made elsewhere (legacy View subclasses) may
+ * carry listeners added directly with addEventListener, which release cannot
+ * see or remove. One lookup answers both questions, so releasing a large tree
+ * never reads tagName (#89).
+ * @type {WeakMap<HTMLElement, HTMLElement[]>}
  */
-const _poolable = new WeakSet();
+const _poolOf = new WeakMap();
 
 /**
  * Functions to run when an element is released: listeners a modifier added
@@ -98,17 +100,19 @@ export function withoutPooling(fn) {
 export function acquireElement(tagName) {
   if (_suspended) return document.createElement(tagName);
   const tag = tagName.toLowerCase();
-  const pool = _pools.get(tag);
+  let pool = _pools.get(tag);
 
   if (pool && pool.length > 0) {
     _hits++;
-    const element = pool.pop();
-    return element;
+    return pool.pop();
   }
 
   _misses++;
   const element = document.createElement(tagName);
-  _poolable.add(element);
+  if (POOLABLE_TAGS.has(tag)) {
+    if (!pool) _pools.set(tag, pool = []);
+    _poolOf.set(element, pool);
+  }
   return element;
 }
 
@@ -119,8 +123,11 @@ export function acquireElement(tagName) {
  * @param {HTMLElement} element - Element to recycle
  */
 export function releaseElement(element) {
-  if (!element || !element.tagName) return;
+  if (!element || element.nodeType !== 1) return;
+  release(element);
+}
 
+function release(element) {
   // Whatever is keyed on this element belongs to the view being released,
   // pooled or not: delegated handlers and lifecycle callbacks (I3, #46).
   undelegateAll(element);
@@ -129,17 +136,8 @@ export function releaseElement(element) {
   // While pooling is suspended (static rendering), nothing is recycled.
   if (_suspended) return;
 
-  if (!_poolable.has(element)) return;
-  const tag = element.tagName.toLowerCase();
-  if (!POOLABLE_TAGS.has(tag)) return;
-
-  let pool = _pools.get(tag);
-  if (!pool) {
-    pool = [];
-    _pools.set(tag, pool);
-  }
-
-  if (pool.length >= MAX_POOL_SIZE) return; // Pool full
+  const pool = _poolOf.get(element);
+  if (!pool || pool.length >= MAX_POOL_SIZE) return; // Not recycled, or full
 
   // Clean the element for reuse
   cleanElement(element);
@@ -152,22 +150,25 @@ export function releaseElement(element) {
  * @param {HTMLElement} root - Root element to release
  */
 export function releaseTree(root) {
-  if (!root || !root.tagName) return;
+  if (!root || root.nodeType !== 1) return;
+  releaseSubtree(root);
+}
 
+function releaseSubtree(root) {
   // Release children first (bottom-up)
   if ('lastElementChild' in root) {
     // Avoid materializing a live HTMLCollection for every leaf.
     for (let child = root.lastElementChild; child;) {
       const previous = child.previousElementSibling;
-      releaseTree(child);
+      releaseSubtree(child);
       child = previous;
     }
   } else {
     const children = root.children;
-    for (let i = children.length - 1; i >= 0; i--) releaseTree(children[i]);
+    for (let i = children.length - 1; i >= 0; i--) releaseSubtree(children[i]);
   }
 
-  releaseElement(root);
+  release(root);
 }
 
 /**
@@ -240,7 +241,8 @@ export function getPoolStats() {
  * Clear all pools.
  */
 export function clearPools() {
-  _pools.clear();
+  // Elements in use keep a reference to their pool, so empty it in place.
+  for (const pool of _pools.values()) pool.length = 0;
   _hits = 0;
   _misses = 0;
 }

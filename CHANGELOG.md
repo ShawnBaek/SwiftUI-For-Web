@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clearing, creating and appending keyed rows is faster: releasing an element
+  looks up its pool once instead of reading its tag, and only elements with a
+  pooled tag are tracked (#89). See the
+  [measurements](Tests/Benchmark/RESULTS.md#clearing-keyed-lists-2026-12-27).
 - `build.js --prerender` renders the page's mounted views once at build time
   and writes their HTML into `index.html` (#85). `mount(host)` adopts that
   markup, so the app's code doesn't change.
