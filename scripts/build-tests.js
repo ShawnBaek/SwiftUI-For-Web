@@ -378,6 +378,87 @@ async function testBundle(tempRoot, fixtureRoot) {
   assert.deepEqual(unexpected, [], 'bundled unit tests failed');
 }
 
+// #84: files the page never loads but the site must publish.
+async function testPublishedFiles(tempRoot, fixtureRoot) {
+  const app = path.join(fixtureRoot, 'published-app');
+  const entry = path.relative(root, path.join(app, 'index.html'));
+  const prefix = path.relative(root, app).split(path.sep).join('/');
+  const out = path.join(tempRoot, 'published');
+  const page = (head) => writeFile(path.join(app, 'index.html'),
+    `<!doctype html><head>${head}</head><script type="module" src="main.js"></script>\n`);
+  const build = (...flags) => spawnSync(process.execPath,
+    [builder, '--entry', entry, '--out-dir', out, ...flags], { cwd: root, encoding: 'utf8' });
+  const html = () => readFile(path.join(out, 'index.html'), 'utf8');
+
+  await mkdir(path.join(app, 'public', '.well-known'), { recursive: true });
+  await writeFile(path.join(app, 'main.js'), 'export const x = 1;\n');
+  await writeFile(path.join(app, 'og.png'), Buffer.from([137, 80, 78, 71]));
+  await writeFile(path.join(app, 'twitter card.png'), Buffer.from([1, 2, 3]));
+  const verbatim = {
+    'verify.html': '<!-- keep   me -->\n',
+    'extra.js': '// a comment   stays\nexport const value  =  1;\n',
+    '.well-known/security.txt': 'Contact: x\n',
+    'card.png': 'card',
+  };
+  for (const [name, text] of Object.entries(verbatim)) await writeFile(path.join(app, 'public', name), text);
+
+  // Relative, same-site absolute, in public/, and on another site.
+  await page('<link rel="canonical" href="https://example.com/site/">' +
+    '<meta property="og:image" content="./og.png?v=2">' +
+    '<meta content="https://example.com/site/twitter%20card.png" name="twitter:image">' +
+    '<meta property="og:image" content="https://example.com/site/card.png">' +
+    '<meta property="og:image" content="https://cdn.example.net/far.png">');
+  for (const flags of [[], ['--hash'], ['--bundle', '--hash']]) {
+    await rm(out, { recursive: true, force: true });
+    const label = `published files ${flags.join(' ')}`;
+    const result = build(...flags);
+    assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+    for (const [name, text] of Object.entries(verbatim)) {
+      assert.ok(await exists(path.join(out, name)), `${label}: public/${name} is missing`);
+      assert.equal(await readFile(path.join(out, name), 'utf8'), text, `${label}: public/${name} changed`);
+    }
+    assert.ok(await exists(path.join(out, prefix, 'og.png')), `${label}: og:image is missing`);
+    assert.ok(await exists(path.join(out, prefix, 'twitter card.png')), `${label}: twitter:image is missing`);
+    const output = await html();
+    assert.ok(output.includes(`content="./${prefix}/og.png?v=2"`), `${label}: relative og:image\n${output}`);
+    assert.ok(output.includes(`content="https://example.com/site/${prefix}/twitter%20card.png"`), `${label}: absolute image\n${output}`);
+    assert.ok(output.includes('content="https://example.com/site/card.png"'), `${label}: an image in public/ keeps its URL`);
+    assert.ok(output.includes('content="https://cdn.example.net/far.png"'), `${label}: another site's image is untouched`);
+    const report = JSON.parse(await readFile(path.join(out, 'build-report.json'), 'utf8'));
+    assert.ok(report.retainedFiles.includes(`${prefix}/public/verify.html`));
+    assert.ok(!report.removedFiles.some((file) => file.startsWith(`${prefix}/public/`)));
+    assert.ok(report.outputFiles.some(({ file }) => file === 'verify.html'));
+  }
+
+  // Incremental builds update and remove public files.
+  run(['--entry', entry, '--out-dir', out, '--bundle', '--hash', '--incremental'], 'incremental published files');
+  await rm(path.join(app, 'public', 'extra.js'));
+  await writeFile(path.join(app, 'public', 'verify.html'), 'new\n');
+  run(['--entry', entry, '--out-dir', out, '--bundle', '--hash', '--incremental'], 'incremental public change');
+  assert.ok(!await exists(path.join(out, 'extra.js')), 'a deleted public file stays in the output');
+  assert.equal(await readFile(path.join(out, 'verify.html'), 'utf8'), 'new\n');
+
+  // A missing share image: an error for a local path, a warning for a URL.
+  await page('<meta property="og:image" content="gone.png">');
+  const missing = build();
+  assert.notEqual(missing.status, 0, 'a missing local share image must fail');
+  assert.match(missing.stderr, /gone\.png/);
+  await page('<meta property="og:url" content="https://example.com/"><meta property="og:image" content="https://example.com/gone.png">');
+  const warned = build();
+  assert.equal(warned.status, 0, warned.stderr);
+  assert.match(warned.stderr, /warning: .*gone\.png/);
+
+  // public/ must not replace a build output.
+  await page('');
+  for (const name of ['index.html', 'build-report.json']) {
+    await writeFile(path.join(app, 'public', name), 'mine');
+    const collision = build();
+    assert.notEqual(collision.status, 0, `public/${name} must be rejected`);
+    assert.match(collision.stderr, new RegExp(`public/${name} would overwrite`));
+    await rm(path.join(app, 'public', name));
+  }
+}
+
 async function main() {
   testMinifier();
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'swiftui-for-web-build-'));
@@ -543,6 +624,7 @@ async function main() {
     assert.ok((await readFile(path.join(hashFixtureOut, 'index.html'), 'utf8')).includes(updated[prefix + '/main.js']));
 
     await testBundle(tempRoot, fixtureRoot);
+    await testPublishedFiles(tempRoot, fixtureRoot);
 
     // Library mode must remain usable without reading or deleting repository dist/.
     run(['--out-dir', path.join(tempRoot, 'library')], 'library build');
