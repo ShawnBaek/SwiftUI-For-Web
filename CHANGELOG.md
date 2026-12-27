@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Clearing, creating and appending keyed rows is faster: releasing an element
+  looks up its pool once instead of reading its tag, and only elements with a
+  pooled tag are tracked (#89). See the
+  [measurements](Tests/Benchmark/RESULTS.md#clearing-keyed-lists-2026-12-27).
+
 ## 0.1.0 — 2026-12-12
 
 First tagged release of SwiftUI for Web. The API may change during 0.x
