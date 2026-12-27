@@ -84,7 +84,12 @@ class AppInstance {
     // are kept and effects and handlers bind to them. Nodes that don't
     // match are created fresh; development builds warn about the first
     // difference.
-    const adopt = options.mode === 'adopt';
+    //
+    // `build.js --prerender` marks a host whose markup it rendered from this
+    // app (#85), so a plain mount(host) adopts it.
+    const prerendered = this._rootElement.hasAttribute?.('data-swiftui-prerendered');
+    if (prerendered) this._rootElement.removeAttribute('data-swiftui-prerendered');
+    const adopt = options.mode === 'adopt' || (prerendered && !options.mode);
     const replace = adopt || options.mode === 'replace';
     if (replace) this._holdSize(this._rootElement);
     else this._rootElement.textContent = '';

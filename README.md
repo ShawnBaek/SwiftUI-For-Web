@@ -193,7 +193,9 @@ node scripts/build.js --entry Examples/Counter/index.html --out-dir dist/counter
 
 Serve `dist/counter/` as the site root. Check `build-report.json` for sizes.
 
-For content that should appear before JavaScript loads, use
+For content that should appear before JavaScript loads, add
+[`--prerender`](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/build.html#prerender)
+to the build. To generate whole documents yourself, use
 [`renderDocument` or `renderToString`](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/static-rendering.html)
 in Node. On the client, `mount(host, { mode: 'adopt' })` reuses matching
 elements. You can also [activate individual sections](https://shawnbaek.github.io/SwiftUI-For-Web/docs/guides/islands.html)

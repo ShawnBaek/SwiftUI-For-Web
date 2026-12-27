@@ -459,6 +459,78 @@ async function testPublishedFiles(tempRoot, fixtureRoot) {
   }
 }
 
+// #85: --prerender writes the mounted views' first render into index.html.
+async function testPrerender(tempRoot, fixtureRoot) {
+  const app = path.join(fixtureRoot, 'prerender-app');
+  const entry = path.relative(root, path.join(app, 'index.html'));
+  const prefix = path.relative(root, app).split(path.sep).join('/');
+  const out = path.join(tempRoot, 'prerender');
+  const src = path.relative(app, path.join(root, 'src/index.js')).split(path.sep).join('/');
+  const build = (...flags) => spawnSync(process.execPath,
+    [builder, '--entry', entry, '--out-dir', out, ...flags], { cwd: root, encoding: 'utf8' });
+  const html = () => readFile(path.join(out, 'index.html'), 'utf8');
+  const page = (body) => writeFile(path.join(app, 'index.html'),
+    `<!doctype html><html><head><title>Mine</title></head><body>${body}<script type="module" src="main.js"></script></body></html>\n`);
+  const main = (code) => writeFile(path.join(app, 'main.js'),
+    `import { App, VStack, Text, Image, State } from '${src}';\n${code}`);
+
+  await mkdir(app, { recursive: true });
+  await writeFile(path.join(app, 'shot.png'), Buffer.from([137, 80, 78, 71]));
+  await writeFile(path.join(app, 'late.js'), `import { App, Text } from '${src}';\nApp(() => Text('Late')).mount('#late');\n`);
+  await page('<!-- <div id="root"></div> --><main id="root"><div>Loading</div></main>' +
+    '<div id="second"></div><div id="kept"><p>Fallback</p></div><div id="late"></div>');
+  await main(`
+const visits = new State(Number(localStorage.getItem('visits') ?? 0));
+window.addEventListener('resize', () => {});
+setInterval(() => {}, 1000);
+App(() => VStack(
+  Text('Trail & <Guide>').accessibilityHeading('h1'),
+  Text(() => 'Visits: $& ' + visits.value),
+  Image(new URL('./shot.png', import.meta.url).href).accessibilityLabel('Map'),
+)).mount('#root');
+App(() => Text('Second host')).mount(document.getElementById('second'));
+App(() => Text('Replaced later')).mount('#kept', { mode: 'replace' });
+import('./late.js');
+`);
+
+  for (const flags of [[], ['--hash'], ['--bundle', '--hash']]) {
+    const label = `prerender ${flags.join(' ')}`;
+    const plain = build(...flags);
+    assert.equal(plain.status, 0, `${label}: ${plain.stderr}`);
+    const without = await html();
+    assert.ok(without.includes('<main id="root"><div>Loading</div></main>'), `${label}: the option is off by default`);
+    const result = build(...flags, '--prerender');
+    assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+    const output = await html();
+    assert.match(output, /<main id="root" data-swiftui-prerendered><div data-view="VStack"[^>]*><h1\b[^>]*>Trail &amp; &lt;Guide&gt;<\/h1>/, label);
+    assert.ok(output.includes('Visits: $&amp; 0'), `${label}: reactive text\n${output}`);
+    assert.ok(!output.includes('Loading'), `${label}: the placeholder is replaced`);
+    assert.ok(output.includes('<!-- <div id="root"></div> -->'), `${label}: comments are untouched`);
+    assert.match(output, /<div id="second" data-swiftui-prerendered><span[^>]*>Second host<\/span><\/div>/, label);
+    assert.ok(output.includes('<div id="kept"><p>Fallback</p></div>'), `${label}: an explicit fallback is kept`);
+    assert.ok(output.includes('<div id="late"></div>'), `${label}: content behind import() is left out`);
+    assert.ok(!output.includes('file:'), `${label}: no path of the build machine`);
+    const image = output.match(/<img src="\.\/([^"]+)"/)?.[1];
+    assert.ok(image?.startsWith(`${prefix}/shot`), `${label}: image URL ${image}`);
+    assert.ok(await exists(path.join(out, image)), `${label}: ${image} is not in the output`);
+    // Only the hosts differ, and the output is deterministic.
+    assert.equal(output.slice(0, output.indexOf('<main')), without.slice(0, without.indexOf('<main')), label);
+    assert.equal(build(...flags, '--prerender').status, 0);
+    assert.equal(await html(), output, `${label}: not deterministic`);
+  }
+
+  const failure = async (code, pattern) => {
+    await main(code);
+    const result = build('--prerender');
+    assert.notEqual(result.status, 0, `should fail: ${code}`);
+    assert.match(result.stderr, pattern);
+  };
+  await failure('export const nothing = [VStack, State];', /found nothing to render/);
+  await failure("App(() => Text('x')).mount('#absent');", /id="absent"/);
+  await failure("App(() => Text('x')).mount('.box');", /the host needs an id/);
+  await failure("throw new Error('boom at load');", /boom at load/);
+}
+
 async function main() {
   testMinifier();
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'swiftui-for-web-build-'));
@@ -625,6 +697,7 @@ async function main() {
 
     await testBundle(tempRoot, fixtureRoot);
     await testPublishedFiles(tempRoot, fixtureRoot);
+    await testPrerender(tempRoot, fixtureRoot);
 
     // Library mode must remain usable without reading or deleting repository dist/.
     run(['--out-dir', path.join(tempRoot, 'library')], 'library build');
