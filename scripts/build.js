@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { minifyJavaScript } from './minify.js';
 import { bundleModules } from './bundle.js';
+import { insertMounts, renderMounts } from './prerender.js';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { mkdir, mkdtemp, lstat, rm, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = process.cwd();
 const srcDir = path.join(root, 'src');
@@ -42,6 +44,8 @@ function parseArguments(argv) {
       options.hash = true;
     } else if (argument === '--mangle') {
       options.mangle = true;
+    } else if (argument === '--prerender') {
+      options.prerender = true;
     } else if (argument === '--bundle') {
       options.bundle = true;
     } else if (argument === '--help' || argument === '-h') {
@@ -58,6 +62,7 @@ function parseArguments(argv) {
 
   if (options.mangle && (!options.bundle || !options.minify)) throw new Error('--mangle requires --bundle and minification');
   if (options.incremental && !options.entry) throw new Error('--incremental requires --entry');
+  if (options.prerender && !options.entry) throw new Error('--prerender requires --entry');
   if (options.bundle && !options.entry) {
     throw new Error('--bundle requires --entry');
   }
@@ -83,7 +88,7 @@ function printHelp() {
 
 Usage:
   node scripts/build.js
-  node scripts/build.js --entry <index.html> [--out-dir <directory>] [--bundle] [--mangle] [--hash] [--incremental]
+  node scripts/build.js --entry <index.html> [--out-dir <directory>] [--bundle] [--mangle] [--hash] [--incremental] [--prerender]
 
 Options:
   --entry <file>            Build one application from its HTML entry
@@ -98,6 +103,8 @@ Options:
                             static imports into one ES module, bundle.js
                             (bundle.<hash>.js with --hash); modules reached
                             only by import('…') become chunk-*.js files
+  --prerender               Render the page's App(…).mount('#id') views once and
+                            write their HTML into index.html
   --help                    Show this help
 
 Application builds also copy a public/ folder next to the entry to the output
@@ -795,6 +802,7 @@ async function buildApplication(entry, outDir, options = {}) {
   const originalHTML = await readFile(entry, 'utf8');
   const htmlReplacements = [];
   const moduleScripts = [];
+  const pageModules = [];
   for (const record of htmlAssetRecords(originalHTML)) {
     const target = resolveLocalReference(record.value, path.dirname(entry));
     if (!target) {
@@ -804,6 +812,7 @@ async function buildApplication(entry, outDir, options = {}) {
     if (!isInside(root, target) || !await exists(target)) {
       throw new Error(`Missing HTML resource "${record.value}" in ${projectRelative(entry)}`);
     }
+    if (record.moduleScript) pageModules.push(pathToFileURL(target).href + splitReference(record.value).suffix);
     if (options.bundle && record.moduleScript) {
       moduleScripts.push({ record, target });
       continue;
@@ -939,6 +948,8 @@ async function buildApplication(entry, outDir, options = {}) {
     const manifest = Object.fromEntries([...nameMap].sort(([a], [b]) => a.localeCompare(b)));
     await writeFile(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   }
+
+  if (options.prerender) await prerenderPage(outDir, pageModules, nameMap);
 
   await copyPublishedFiles(published.files, outDir, emitted,
     ['build-report.json', ...(nameMap ? ['manifest.json'] : [])]);
@@ -1168,6 +1179,33 @@ async function addModulePreloads(outDir, nameMap) {
   html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${links}\n</head>`) : `${links}\n${html}`;
   await writeFile(htmlFile, html);
   void nameMap;
+}
+
+/**
+ * Write the markup of the page's mounted views into index.html (#85). The
+ * views render from source, where an asset URL made with import.meta.url
+ * names the file on disk; point those at the built files.
+ */
+async function prerenderPage(outDir, scripts, nameMap) {
+  const htmlFile = path.join(outDir, 'index.html');
+  const page = await readFile(htmlFile, 'utf8');
+  const mounts = await renderMounts({ root, scripts, html: page });
+  if (mounts.length === 0) {
+    throw new Error("--prerender found nothing to render: no module script calls App(…).mount('#id') while it loads");
+  }
+  const rootURL = `${pathToFileURL(root).href}/`;
+  for (const mount of mounts) {
+    mount.html = mount.html.split(rootURL).map((part, index) => {
+      if (index === 0) return part;
+      const [encoded] = part.match(/^[^"'()\s?#&<>]*/);
+      const file = decodeURI(encoded);
+      return `./${encodeURI(nameMap?.get(file) ?? file)}${part.slice(encoded.length)}`;
+    }).join('');
+    if (/data-view="(?:geometry-reader|ViewThatFits)"/.test(mount.html)) {
+      console.warn(`warning: #${mount.id} uses GeometryReader or ViewThatFits, which need a browser's layout; their content is not prerendered`);
+    }
+  }
+  await writeFile(htmlFile, insertMounts(page, mounts));
 }
 
 function formatBytes(bytes) {
