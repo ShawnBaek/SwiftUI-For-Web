@@ -22,6 +22,7 @@ import { chainable } from '../../Core/Chainable.js';
 import { createOwnedSlot } from '../../Core/OwnedSlot.js';
 import { getOwner, onCleanup } from '../../Data/Signal.js';
 import { registerRenderer, render as renderAny } from '../../Core/Renderer.js';
+import { withLazyImages } from '../../Core/ImageLoading.js';
 import { Alignment } from '../Alignment.js';
 
 /**
@@ -32,8 +33,9 @@ import { Alignment } from '../Alignment.js';
  * no IntersectionObserver (old browsers, static rendering, tests) every row
  * renders at once.
  */
-function renderLazyRows(container, children, { axis, estimate, overscan }) {
+function renderLazyRows(container, children, { axis, estimate, overscan, spacing }) {
   const canObserve = typeof IntersectionObserver === 'function';
+  const screen = axis === 'vertical' ? globalThis.innerHeight ?? 768 : globalThis.innerWidth ?? 1024;
   const pending = new Map();
   let observer = null;
   let disposed = false;
@@ -105,7 +107,9 @@ function renderLazyRows(container, children, { axis, estimate, overscan }) {
     }
     container.appendChild(wrapper);
     if (canObserve) pending.set(wrapper, build);
-    else build();
+    // Every row is built now, so its images wait instead (#86), except in rows
+    // that start on the first screen: the main image must not be delayed.
+    else withLazyImages(index * (estimate + spacing) >= screen, build);
   });
 
   if (canObserve && pending.size) {
@@ -165,7 +169,7 @@ for (const [type, axis] of [['LazyVStack', 'vertical'], ['LazyHStack', 'horizont
     const align = vertical ? { leading: 'flex-start', trailing: 'flex-end' } : { top: 'flex-start', bottom: 'flex-end' };
     container.style.alignItems = align[props.alignment] ?? 'center';
     container.style[vertical ? 'minHeight' : 'minWidth'] = '0';
-    renderLazyRows(container, children, { axis, estimate: props.estimate, overscan: props.overscan });
+    renderLazyRows(container, children, { axis, estimate: props.estimate, overscan: props.overscan, spacing: props.spacing });
     return container;
   });
 }

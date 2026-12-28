@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `ImageResource({ width, height, scales })` gives `Image` its size in points
+  and its 1x, 2x and 3x files, like an asset catalog image (#86). The browser
+  reserves the space before the file loads and downloads the file that fits
+  the screen and the frame.
+- Static and prerendered pages mark images in lazy stacks `loading="lazy"`
+  past the first screen (#86). Before, `--prerender` requested all of them at
+  once.
 - Clearing, creating and appending keyed rows is faster: releasing an element
   looks up its pool once instead of reading its tag, and only elements with a
   pooled tag are tracked (#89). See the

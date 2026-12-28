@@ -97,6 +97,8 @@ recorded in [ADR 0001](adr/0001-reactivity.md).
 | `body` re-evaluated on change | `body` runs once. Reactive reads pass a `State` or `Binding` directly (`Text(count)`, `.opacity(isVisible)`) or a thunk for derived values (`Text(() => …)`) | Fine-grained updates with no virtual DOM. A plain `Text(count.value)` doesn't update. See [ADR 0001](adr/0001-reactivity.md). |
 | `if`, `switch` in a result builder | `Show(when, then, else)` | JavaScript has no result builders. |
 | `ForEach(data, id:)` | `ForEach(data, { id }, content)` follows a `State`, `Binding`, or function. A plain array is a snapshot. | JavaScript arrays do not notify subscribers. |
+| `Image(.hero)`, an asset catalog image | `Image(ImageResource({ width, height, scales }))` with the size in points and the files by scale | The web has no asset catalog. See [ADR 0002](adr/0002-responsive-images.md). |
+| Lazy stacks create items as needed | The same in the browser. Static rendering builds every row and marks images past the first screen `loading="lazy"` | A static page can't build rows later without JavaScript. |
 | Argument labels | An options object, e.g. `VStack({ spacing: 8 }, …)` | JavaScript has no argument labels. |
 | `.task(priority:) { … }`, cancellation through `Task.isCancelled` | `.task(action)` and `.task({ id }, action)`; the action receives an `AbortSignal` (`signal.aborted`, `signal.throwIfAborted()`); no `priority` | JavaScript has no task-local cancellation state and no task priorities. The signal is the platform's cancellation token, and `fetch` accepts it (#37). |
 

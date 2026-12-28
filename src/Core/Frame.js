@@ -1,6 +1,8 @@
 /**
  * Frame layout shared by descriptor views (Renderer) and legacy View.frame.
  */
+import { applyFrameSizes } from './ImageLoading.js';
+
 const isInfinite = (value) => value === Infinity || value === 'infinity' || value === '.infinity';
 const cssLength = (value) => (typeof value === 'number' ? `${value}px` : value);
 
@@ -67,6 +69,7 @@ export function applyFrame(element, value) {
     }
   }
   if (value.alignment !== undefined && value.alignment !== null) applyFrameAlignment(style, value.alignment);
+  if (element.srcset) applyFrameSizes(element, value);
 }
 
 // frame(alignment:) positions the content inside the frame (#50): the
